@@ -11,8 +11,11 @@ use App\Models\Gallery;
 use App\Models\Officer;
 use App\Models\Post;
 use App\Models\RegistrationForm;
-use Database\Seeders\DatabaseSeeder;
+use App\Models\Setting;
+use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PublicRoutesTest extends TestCase
@@ -21,7 +24,7 @@ class PublicRoutesTest extends TestCase
 
     public function test_all_public_routes_render_successfully_with_seed_data(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(DemoSeeder::class);
 
         $berita = Post::query()->published()->ofType(PostType::Berita)->firstOrFail();
         $officer = Officer::query()->firstOrFail();
@@ -57,7 +60,7 @@ class PublicRoutesTest extends TestCase
 
     public function test_search_and_pagination_work_on_berita_and_beranda(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(DemoSeeder::class);
 
         // Search on Beranda
         $this->get('/?q=Ramadhan')
@@ -94,13 +97,24 @@ class PublicRoutesTest extends TestCase
     public function test_post_views_count_increments_once_per_session(): void
     {
         $post = Post::factory()->create(['views_count' => 10]);
+        $modifiedAt = $post->updated_at->toAtomString();
+        $this->travel(1)->minute();
 
-        $this->get('/berita/'.$post->slug)->assertStatus(200);
+        $this->get('/berita/'.$post->slug)->assertOk()->assertSee($modifiedAt, false);
         $this->assertSame(11, $post->fresh()->views_count);
+        $this->assertSame($modifiedAt, $post->fresh()->updated_at->toAtomString());
 
         // Second visit in the same session does not increment again
         $this->get('/berita/'.$post->slug)->assertStatus(200);
         $this->assertSame(11, $post->fresh()->views_count);
+
+        $this->app['session']->invalidate();
+        $this->get('/berita/'.$post->slug)->assertOk();
+        $this->assertSame(12, $post->fresh()->views_count);
+        $this->get('/sitemap.xml')->assertOk()->assertSee('<lastmod>'.$modifiedAt.'</lastmod>', false);
+
+        $post->update(['title' => 'Judul hasil penyuntingan']);
+        $this->get('/sitemap.xml')->assertOk()->assertSee('<lastmod>'.now()->toAtomString().'</lastmod>', false);
     }
 
     public function test_html_sanitization_and_auto_excerpt_on_post_save(): void
@@ -146,6 +160,26 @@ class PublicRoutesTest extends TestCase
         $this->get('/')->assertStatus(200);
         $this->get('/berita')->assertStatus(200);
         $this->get('/berita')->assertStatus(200);
+    }
+
+    public function test_home_reads_warm_settings_cache_once_and_uses_saved_changes(): void
+    {
+        config(['cache.default' => 'database']);
+        Cache::store('database')->put(Setting::CACHE_KEY, Setting::defaults(), 600);
+
+        DB::enableQueryLog();
+        try {
+            $this->get('/')->assertOk();
+            $reads = array_filter(DB::getQueryLog(), fn (array $query): bool => str_starts_with($query['query'], 'select')
+                && str_contains((string) ($query['bindings'][0] ?? ''), Setting::CACHE_KEY));
+            $this->assertCount(1, $reads);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        Setting::setValue('site_name', 'Ansor Cepu Diperbarui');
+        $this->get('/')->assertOk()->assertSee('Ansor Cepu Diperbarui');
     }
 
     public function test_models_auto_assign_sort_order_and_deduplicate_slugs(): void

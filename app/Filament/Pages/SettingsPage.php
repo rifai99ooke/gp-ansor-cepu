@@ -17,7 +17,9 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 /**
@@ -48,9 +50,14 @@ class SettingsPage extends Page
     #[Locked]
     public array $savedData = [];
 
+    /** @var array<string, ?string> */
+    #[Locked]
+    public array $savedValues = [];
+
     public function mount(): void
     {
-        $this->form->fill(Setting::allCached());
+        $this->savedValues = Setting::allCached();
+        $this->form->fill($this->savedValues);
         $this->savedData = $this->data;
     }
 
@@ -262,19 +269,32 @@ class SettingsPage extends Page
 
     public function save(): void
     {
-        $state = $this->form->getState();
+        $changed = array_keys(Arr::where($this->savedData, fn (mixed $value, string $key): bool => ($this->data[$key] ?? null) !== $value));
 
-        if (isset($state['map_embed_url']) && is_string($state['map_embed_url'])) {
-            $state['map_embed_url'] = Setting::normalizeMapEmbedUrl($state['map_embed_url']);
-        }
-
-        DB::transaction(function () use ($state): void {
-            foreach ($state as $key => $value) {
-                Setting::setValue((string) $key, $value);
+        DB::transaction(function () use ($changed): void {
+            $current = Setting::query()->whereIn('key', $changed)->lockForUpdate()->pluck('value', 'key')->all();
+            $current += Setting::defaults();
+            $conflicts = [];
+            foreach ($changed as $key) {
+                if (($current[$key] ?? null) !== ($this->savedValues[$key] ?? null)) {
+                    $conflicts["data.{$key}"] = 'Pengaturan ini telah diubah di sesi lain. Muat ulang halaman sebelum mengeditnya kembali.';
+                }
             }
-        });
+            if ($conflicts !== []) {
+                throw ValidationException::withMessages($conflicts);
+            }
 
-        $this->savedData = $this->data;
+            $state = Arr::only($this->form->getState(), $changed);
+            if (isset($state['map_embed_url'])) {
+                $state['map_embed_url'] = Setting::normalizeMapEmbedUrl($state['map_embed_url']);
+            }
+
+            foreach ($state as $key => $value) {
+                Setting::setValue($key, $value);
+            }
+        }, attempts: 3);
+
+        $this->mount();
 
         Notification::make()
             ->title('Pengaturan situs berhasil disimpan.')

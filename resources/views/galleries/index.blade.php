@@ -7,7 +7,6 @@
 @section('content')
     @php
         $galleryItems = $galleries->getCollection()->map(fn (\App\Models\Gallery $item) => [
-            'id' => $item->id,
             'title' => $item->title,
             'description' => (string) ($item->description ?? ''),
             'thumbUrl' => $item->imageUrl(800),
@@ -20,19 +19,16 @@
     <div
         x-data="{
             items: @js($galleryItems),
-            lightboxOpen: false,
             returnFocus: null,
             activeIndex: 0,
-            get filteredItems() {
-                return this.items;
-            },
             get currentItem() {
-                return this.filteredItems[this.activeIndex] || null;
+                return this.items[this.activeIndex] || null;
             },
-            openLightbox(index, trigger) {
+            openLightbox(index, event) {
+                if (!this.$refs.lightbox.showModal || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
                 this.activeIndex = index;
-                this.returnFocus = trigger;
-                this.lightboxOpen = true;
+                this.returnFocus = event.currentTarget;
                 this.$nextTick(() => this.$refs.lightbox.showModal());
             },
             closeLightbox() {
@@ -52,12 +48,12 @@
                 }
             },
             nextSlide() {
-                if (this.filteredItems.length === 0) return;
-                this.activeIndex = (this.activeIndex + 1) % this.filteredItems.length;
+                if (this.items.length === 0) return;
+                this.activeIndex = (this.activeIndex + 1) % this.items.length;
             },
             prevSlide() {
-                if (this.filteredItems.length === 0) return;
-                this.activeIndex = (this.activeIndex - 1 + this.filteredItems.length) % this.filteredItems.length;
+                if (this.items.length === 0) return;
+                this.activeIndex = (this.activeIndex - 1 + this.items.length) % this.items.length;
             }
         }"
         class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 w-full"
@@ -84,22 +80,19 @@
         @if($galleries->isNotEmpty())
             {{-- Gallery Cards Grid (max 9 per page) --}}
             <div class="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
-                <template x-for="(item, index) in filteredItems" :key="item.id">
-                    <article
-                        tabindex="0"
-                        role="button"
-                        :aria-label="'Buka foto ' + item.title"
-                        @click="openLightbox(index, $event.currentTarget)"
-                        @keydown.enter.prevent="openLightbox(index, $event.currentTarget)"
-                        @keydown.space.prevent="openLightbox(index, $event.currentTarget)"
+                @foreach($galleryItems as $item)
+                    <a
+                        href="{{ $item['fullUrl'] }}"
+                        aria-label="Buka foto {{ $item['title'] }}"
+                        @click="openLightbox({{ $loop->index }}, $event)"
                         class="group bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden flex flex-col cursor-pointer transition duration-300 hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500"
                     >
                         <div class="relative aspect-video w-full overflow-hidden bg-gray-100">
                             <img
-                                :src="item.thumbUrl"
-                                :srcset="item.srcset || ''"
+                                src="{{ $item['thumbUrl'] }}"
+                                @if($item['srcset']) srcset="{{ $item['srcset'] }}" @endif
                                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 400px"
-                                :alt="item.title"
+                                alt="{{ $item['title'] }}"
                                 width="800"
                                 height="450"
                                 loading="lazy"
@@ -113,24 +106,18 @@
                         </div>
 
                         <div class="p-4 sm:p-5 flex flex-col flex-1">
-                            <h2
-                                class="text-[15px] sm:text-[16px] font-bold text-[#181e2b] leading-snug line-clamp-2 group-hover:text-[#16a34a] transition"
-                                x-text="item.title"
-                            ></h2>
-
-                            <p
-                                x-show="item.description"
-                                class="mt-1.5 text-[13px] text-gray-600 leading-relaxed line-clamp-2 flex-1"
-                                x-text="item.description"
-                            ></p>
+                            <h2 class="text-[15px] sm:text-[16px] font-bold text-[#181e2b] leading-snug line-clamp-2 group-hover:text-[#16a34a] transition">{{ $item['title'] }}</h2>
+                            @if($item['description'] !== '')
+                                <p class="mt-1.5 text-[13px] text-gray-600 leading-relaxed line-clamp-2 flex-1">{{ $item['description'] }}</p>
+                            @endif
 
                             <div class="mt-3 pt-2 flex items-center gap-1.5 text-[12px] text-gray-500">
                                 <x-icon name="clock" class="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                                <span x-text="item.dateFormatted"></span>
+                                <span>{{ $item['dateFormatted'] }}</span>
                             </div>
                         </div>
-                    </article>
-                </template>
+                    </a>
+                @endforeach
             </div>
 
             {{-- Pagination --}}
@@ -164,7 +151,7 @@
             x-ref="lightbox"
             x-cloak
             @cancel.prevent="closeLightbox()"
-            @close="lightboxOpen = false; returnFocus?.focus(); returnFocus = null"
+            @close="returnFocus?.focus(); returnFocus = null"
             @keydown.tab="trapLightboxFocus($event)"
             @keydown.arrow-right.prevent="nextSlide()"
             @keydown.arrow-left.prevent="prevSlide()"
@@ -189,7 +176,7 @@
                     {{-- Prev / Next Navigation --}}
                     <button
                         type="button"
-                        x-show="filteredItems.length > 1"
+                        x-show="items.length > 1"
                         @click.stop="prevSlide()"
                         aria-label="Foto sebelumnya"
                         class="absolute left-3 top-1/2 -translate-y-1/2 z-20 inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/90 hover:bg-white text-gray-800 shadow-md transition cursor-pointer"
@@ -199,7 +186,7 @@
 
                     <button
                         type="button"
-                        x-show="filteredItems.length > 1"
+                        x-show="items.length > 1"
                         @click.stop="nextSlide()"
                         aria-label="Foto berikutnya"
                         class="absolute right-3 top-1/2 -translate-y-1/2 z-20 inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/90 hover:bg-white text-gray-800 shadow-md transition cursor-pointer"

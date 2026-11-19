@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\RegistrationSubmissionResult;
 use App\Models\RegistrationForm;
 use DOMDocument;
 use DOMXPath;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Throwable;
 
 class GoogleFormSchemaService
 {
-    private const SCHEMA_CACHE_PREFIX = 'google_form_schema_v5_';
+    private const SCHEMA_CACHE_PREFIX = 'google_form_schema_v7_';
+
+    private const TEMPORARY_FAILURE = 'temporary_failure';
+
+    private const UNSUPPORTED_FORM = 'unsupported';
 
     private const EMAIL_COLLECTION_DISABLED = 1;
 
@@ -37,33 +42,93 @@ class GoogleFormSchemaService
      *     }>
      * }|null
      */
-    public function getSchema(RegistrationForm $form): ?array
+    public function getSchema(RegistrationForm $form, bool $refresh = false): ?array
     {
-        $url = trim((string) ($form->form_url ?: $form->embed_url));
+        $url = $this->sourceUrl($form);
         if (! GoogleFormUrlNormalizer::isAllowedFormUrl($url)) {
             return null;
         }
 
-        $cacheKey = self::SCHEMA_CACHE_PREFIX.md5($url);
+        $cacheKey = $this->cacheKey($url);
 
-        return Cache::remember($cacheKey, now()->addHour(), function () use ($url): ?array {
-            $sourceUrl = $url;
-            if (strtolower((string) parse_url($url, PHP_URL_HOST)) === 'forms.gle') {
-                $sourceUrl = app(GoogleFormUrlNormalizer::class)->normalize($url)['form_url'];
-                if (! GoogleFormUrlNormalizer::isAllowedEmbedUrl($sourceUrl)) {
-                    return null;
+        if ($refresh) {
+            $fresh = $this->refreshSchema($cacheKey, $url);
+
+            return is_array($fresh) ? $fresh : null;
+        }
+
+        $cached = Cache::get($cacheKey);
+        if ($cached === null) {
+            $cached = Cache::lock($cacheKey.':fetch', 8)->get(function () use ($cacheKey, $url): array|string {
+                $result = Cache::get($cacheKey);
+                if ($result !== null) {
+                    return $result;
                 }
-            }
 
-            $html = $this->fetchFormHtml($sourceUrl);
-            if ($html === null) {
-                return null;
-            }
+                return $this->refreshSchema($cacheKey, $url);
+            });
+        }
 
-            $schema = $this->parseHtml($html, $sourceUrl);
+        return is_array($cached) ? $cached : null;
+    }
 
-            return $schema !== null && $schema['action_url'] !== null ? $schema : null;
+    /** @return array<string, mixed>|null */
+    public function cachedSchema(RegistrationForm $form): ?array
+    {
+        $cached = Cache::get($this->cacheKey($this->sourceUrl($form)));
+
+        return is_array($cached) ? $cached : null;
+    }
+
+    private function sourceUrl(RegistrationForm $form): string
+    {
+        return trim((string) ($form->form_url ?: $form->embed_url));
+    }
+
+    private function cacheKey(string $url): string
+    {
+        return self::SCHEMA_CACHE_PREFIX.md5($url);
+    }
+
+    /** @return array<string, mixed>|string */
+    private function refreshSchema(string $cacheKey, string $url): array|string
+    {
+        $result = $this->loadSchema($url);
+        Cache::put($cacheKey, $result, match ($result) {
+            self::TEMPORARY_FAILURE => 30,
+            self::UNSUPPORTED_FORM => 300,
+            default => 3600,
         });
+
+        return $result;
+    }
+
+    /** @return array<string, mixed>|string */
+    private function loadSchema(string $url): array|string
+    {
+        try {
+            $result = app(GoogleFormUrlNormalizer::class)->requestForm($url);
+        } catch (ConnectionException) {
+            return self::TEMPORARY_FAILURE;
+        }
+
+        $response = $result['response'] ?? null;
+        if ($response === null) {
+            return self::UNSUPPORTED_FORM;
+        }
+
+        if ($response->serverError() || in_array($response->status(), [408, 429], true)) {
+            return self::TEMPORARY_FAILURE;
+        }
+
+        if ($response->successful() && GoogleFormUrlNormalizer::isAllowedEmbedUrl($result['url'])) {
+            $schema = $this->parseHtml($response->body(), $result['url']);
+            if (($schema['action_url'] ?? null) !== null) {
+                return $schema;
+            }
+        }
+
+        return self::UNSUPPORTED_FORM;
     }
 
     /**
@@ -72,7 +137,7 @@ class GoogleFormSchemaService
     public function forgetCache(?string $url): void
     {
         if (filled($url)) {
-            Cache::forget(self::SCHEMA_CACHE_PREFIX.md5(trim((string) $url)));
+            Cache::forget($this->cacheKey(trim((string) $url)));
         }
     }
 
@@ -122,7 +187,7 @@ class GoogleFormSchemaService
 
         foreach ($rawItems as $item) {
             if (! is_array($item)) {
-                continue;
+                return null;
             }
 
             $label = isset($item[1]) && is_string($item[1]) ? trim($item[1]) : '';
@@ -147,33 +212,48 @@ class GoogleFormSchemaService
 
             $firstInput = $inputs[0];
             $entryId = $firstInput[0] ?? null;
-            if ($entryId === null || (! is_int($entryId) && ! is_string($entryId))) {
-                continue;
+            if ((! is_int($entryId) && ! is_string($entryId)) || ! ctype_digit((string) $entryId)) {
+                return null;
             }
 
             $entryIdStr = (string) $entryId;
+            if (isset($fields[$entryIdStr])) {
+                return null;
+            }
+
+            $validations = $firstInput[4] ?? [];
+            $hasEmailValidation = $typeCode === 0 && is_array($validations) && count($validations) === 1
+                && is_array($validations[0] ?? null) && ($validations[0][0] ?? null) === 2
+                && ($validations[0][1] ?? null) === 102;
+            if ($validations !== [] && ! $hasEmailValidation) {
+                return null;
+            }
+
             $required = ((int) ($firstInput[2] ?? 0)) === 1;
 
             $options = [];
             if (isset($firstInput[1]) && is_array($firstInput[1])) {
                 foreach ($firstInput[1] as $opt) {
-                    if (
-                        is_array($opt)
-                        && in_array($typeCode, [2, 4], true)
-                        && ! in_array($opt[4] ?? null, [null, false, 0], true)
-                    ) {
+                    if (! is_array($opt) || ! is_string($opt[0] ?? null)
+                        || trim($opt[0]) === '' || trim($opt[0]) !== $opt[0]
+                        || (in_array($typeCode, [2, 3, 4], true) && (
+                            ! in_array($opt[4] ?? null, [null, false, 0], true)
+                            || ! in_array($opt[2] ?? null, [null, 0], true)
+                        ))) {
                         return null;
                     }
 
-                    if (is_array($opt) && isset($opt[0]) && is_string($opt[0]) && trim($opt[0]) !== '') {
-                        $options[] = trim($opt[0]);
-                    }
+                    $options[] = $opt[0];
                 }
             }
 
-            $fieldType = $this->resolveFieldType($typeCode, $label, $firstInput);
+            if (in_array($typeCode, [2, 3, 4], true) && ($options === [] || count($options) !== count(array_unique($options)))) {
+                return null;
+            }
 
-            $fields[] = [
+            $fieldType = $this->resolveFieldType($typeCode, $label, $hasEmailValidation);
+
+            $fields[$entryIdStr] = [
                 'id' => $entryIdStr,
                 'input_name' => 'entry_'.$entryIdStr,
                 'entry_key' => 'entry.'.$entryIdStr,
@@ -194,7 +274,7 @@ class GoogleFormSchemaService
             'title' => $title,
             'description' => $description,
             'action_url' => $sourceUrl ? $this->buildFormResponseUrl($sourceUrl) : null,
-            'fields' => $fields,
+            'fields' => array_values($fields),
         ];
     }
 
@@ -223,16 +303,16 @@ class GoogleFormSchemaService
     /**
      * Submit validated form data to Google Forms /formResponse endpoint.
      *
+     * @param  array<string, mixed>|null  $schema
      * @param  array<string, mixed>  $validatedInput
      */
-    public function submit(RegistrationForm $form, array $validatedInput): bool
+    public function submit(RegistrationForm $form, ?array $schema, array $validatedInput): RegistrationSubmissionResult
     {
-        $schema = $this->getSchema($form);
-        if ($schema === null) {
-            return false;
+        $actionUrl = $schema['action_url'] ?? null;
+        if ($actionUrl === null || $this->buildFormResponseUrl($actionUrl) !== $actionUrl) {
+            return RegistrationSubmissionResult::Rejected;
         }
 
-        $actionUrl = $schema['action_url'];
         $queryParts = [];
         foreach ($schema['fields'] as $field) {
             $inputName = $field['input_name'];
@@ -265,10 +345,19 @@ class GoogleFormSchemaService
                 ->withBody(implode('&', $queryParts), 'application/x-www-form-urlencoded')
                 ->post($actionUrl);
 
-            return $response->ok() && $this->hasSubmissionConfirmation($response->body());
-        } catch (Throwable) {
-            return false;
+            if ($response->ok() && $this->hasSubmissionConfirmation($response->body())) {
+                return RegistrationSubmissionResult::Confirmed;
+            }
+
+            if (($response->clientError() && $response->status() !== 408)
+                || ($response->redirect() && parse_url($response->header('Location'), PHP_URL_HOST) === 'accounts.google.com')) {
+                return RegistrationSubmissionResult::Rejected;
+            }
+        } catch (ConnectionException) {
+            return RegistrationSubmissionResult::Unconfirmed;
         }
+
+        return RegistrationSubmissionResult::Unconfirmed;
     }
 
     /**
@@ -303,71 +392,31 @@ class GoogleFormSchemaService
         }
 
         $parsed = parse_url($trimmed);
-        if (! is_array($parsed) || strtolower($parsed['host'] ?? '') !== 'docs.google.com') {
+        if (! GoogleFormUrlNormalizer::isAllowedEmbedUrl($trimmed) || ! is_array($parsed)) {
             return null;
         }
 
         $path = $parsed['path'] ?? '';
-        if (preg_match('#^(/forms/d/e/[^/]+|/forms/d/[^/]+)#', $path, $matches)) {
+        if (preg_match('#^(/forms/(?:u/[0-9]+/)?d/(?:e/)?[a-zA-Z0-9_-]+)(?:/|$)#D', $path, $matches)) {
             return 'https://docs.google.com'.$matches[1].'/formResponse';
         }
 
         return null;
     }
 
-    private function fetchFormHtml(string $url): ?string
-    {
-        if (! GoogleFormUrlNormalizer::isAllowedFormUrl($url)) {
-            return null;
-        }
-
-        try {
-            $response = Http::timeout(6)
-                ->withHeaders([
-                    'User-Agent' => 'GPAnsorPortal/1.0',
-                    'Accept-Language' => 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
-                ])
-                ->get($url);
-
-            if ($response->successful()) {
-                return $response->body();
-            }
-        } catch (Throwable) {
-            return null;
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  array<int, mixed>  $firstInput
-     */
-    private function resolveFieldType(?int $typeCode, string $label, array $firstInput): string
+    private function resolveFieldType(int $typeCode, string $label, bool $hasEmailValidation): string
     {
         return match ($typeCode) {
             1 => 'textarea',
             2 => 'radio',
             3 => 'select',
             4 => 'checkbox',
-            default => $this->resolveTextSubtype($label, $firstInput),
+            default => $hasEmailValidation ? 'email' : $this->resolveTextSubtype($label),
         };
     }
 
-    /**
-     * @param  array<int, mixed>  $firstInput
-     */
-    private function resolveTextSubtype(string $label, array $firstInput): string
+    private function resolveTextSubtype(string $label): string
     {
-        // Check Google Form validation rule [2, 102] (Email validation)
-        $validations = $firstInput[4] ?? null;
-        if (is_array($validations)) {
-            foreach ($validations as $rule) {
-                if (is_array($rule) && ($rule[0] ?? null) === 2 && ($rule[1] ?? null) === 102) {
-                    return 'email';
-                }
-            }
-        }
-
         $lowerLabel = mb_strtolower($label);
 
         if (

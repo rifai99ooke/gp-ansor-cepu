@@ -158,7 +158,7 @@ class Setting extends Model
     public static function allCached(): array
     {
         try {
-            return Cache::remember(self::CACHE_KEY, 600, function (): array {
+            return Cache::memo()->remember(self::CACHE_KEY, 600, function (): array {
                 $stored = static::query()->pluck('value', 'key')->all();
 
                 return array_merge(static::defaults(), $stored);
@@ -171,7 +171,7 @@ class Setting extends Model
     public static function clearCache(): void
     {
         try {
-            Cache::forget(self::CACHE_KEY);
+            Cache::memo()->forget(self::CACHE_KEY);
         } catch (Throwable) {
             // Ignore cache errors during early bootstrap
         }

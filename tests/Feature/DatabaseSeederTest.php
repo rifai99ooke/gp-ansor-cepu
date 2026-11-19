@@ -15,6 +15,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\PlaceholderAssetGenerator;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DemoSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -51,6 +52,12 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('users', 1);
         $this->assertSame('bootstrap_admin', $admin->username);
         $this->assertTrue(Hash::check('Testing-Only-Initial-Secret-42!', $admin->password));
+        $this->assertDatabaseCount('pages', 3);
+        $this->assertDatabaseCount('posts', 0);
+        $this->assertDatabaseCount('registration_forms', 0);
+        $this->get('/profil/visi-misi')->assertOk();
+        $this->get('/program')->assertOk();
+        $this->get('/dokumen')->assertOk();
     }
 
     #[DataProvider('invalidInitialPasswords')]
@@ -124,13 +131,13 @@ class DatabaseSeederTest extends TestCase
     public function test_reseeding_preserves_edited_content(string $modelClass, array $changes): void
     {
         $this->fakeSeedAssets();
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(DemoSeeder::class);
         $record = $modelClass::query()->firstOrFail();
         $record->update($changes);
         $originalAttributes = $record->fresh()->getAttributes();
         $originalCount = $modelClass::query()->count();
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(DemoSeeder::class);
 
         $this->assertSame($originalAttributes, $record->fresh()->getAttributes());
         $this->assertDatabaseCount($record->getTable(), $originalCount);
@@ -157,6 +164,7 @@ class DatabaseSeederTest extends TestCase
         Http::preventStrayRequests();
         Storage::fake('public');
         $this->mock(PlaceholderAssetGenerator::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('generateCore')->andReturnNull();
             $mock->shouldReceive('generateAll')->andReturnNull();
         });
     }

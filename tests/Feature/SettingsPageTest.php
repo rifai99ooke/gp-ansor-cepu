@@ -36,6 +36,39 @@ class SettingsPageTest extends TestCase
         $this->assertSame('Nama Baru', setting('site_name'));
     }
 
+    public function test_two_open_forms_preserve_changes_to_different_settings(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $first = Livewire::test(SettingsPage::class);
+        $second = Livewire::test(SettingsPage::class);
+
+        $first->fillForm(['site_name' => 'Ansor Cepu'])->call('save')->assertHasNoFormErrors();
+        $second->fillForm(['site_full_name' => 'Gerakan Pemuda Ansor Cepu'])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame('Ansor Cepu', setting('site_name'));
+        $this->assertSame('Gerakan Pemuda Ansor Cepu', setting('site_full_name'));
+    }
+
+    public function test_a_stale_logo_edit_reports_a_conflict_and_keeps_the_new_logo(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $disk = Storage::disk('public');
+        $disk->put('branding/old.png', 'old');
+        $disk->put('branding/current.png', 'current');
+        Setting::setValue('site_logo', 'branding/old.png');
+        $stale = Livewire::test(SettingsPage::class);
+
+        Setting::setValue('site_logo', 'branding/current.png');
+        $stale->fillForm(['site_logo' => [], 'site_name' => 'Nama Belum Tersimpan'])
+            ->call('save')
+            ->assertHasFormErrors(['site_logo']);
+
+        $this->assertSame('branding/current.png', setting('site_logo'));
+        $this->assertSame('GP Ansor', setting('site_name'));
+        $disk->assertExists('branding/current.png');
+    }
+
     public function test_admin_can_save_structured_address_used_by_public_metadata(): void
     {
         $this->actingAs(User::factory()->create());

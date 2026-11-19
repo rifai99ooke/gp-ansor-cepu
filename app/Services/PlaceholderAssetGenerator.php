@@ -10,18 +10,48 @@ use Throwable;
 
 class PlaceholderAssetGenerator
 {
-    public function generateAll(bool $force = false): void
+    private const LOGO = 'branding/logo-ansor.svg';
+
+    private const NEWS_PLACEHOLDER = 'placeholders/news-default.webp';
+
+    public function generateCore(): void
     {
         $disk = Storage::disk('public');
 
-        foreach (['branding', 'bodies', 'officers', 'posts', 'forms', 'placeholders'] as $dir) {
+        if (! $disk->exists(self::LOGO)) {
+            $this->generateLogo();
+        }
+
+        $file = resource_path('images/news-default.webp');
+        if (! $disk->exists(self::NEWS_PLACEHOLDER) && is_readable($file)) {
+            $contents = file_get_contents($file);
+            if ($contents !== false) {
+                $disk->put(self::NEWS_PLACEHOLDER, $contents);
+            }
+        }
+    }
+
+    /** @return list<string> */
+    public function missingCoreAssets(): array
+    {
+        $disk = Storage::disk('public');
+
+        return array_values(array_filter([self::LOGO, self::NEWS_PLACEHOLDER], fn (string $path): bool => ! $disk->exists($path) || $disk->size($path) === 0));
+    }
+
+    public function generateAll(bool $force = false): void
+    {
+        $disk = Storage::disk('public');
+        $this->generateCore();
+
+        foreach (['bodies', 'officers', 'posts', 'forms'] as $dir) {
             if (! $disk->exists($dir)) {
                 $disk->makeDirectory($dir);
             }
         }
 
-        if ($force || ! $disk->exists('branding/logo-ansor.svg') || ! $disk->exists('bodies/balantas.svg')) {
-            $this->generateBrandAndBodySvgs();
+        if ($force || ! $disk->exists('bodies/balantas.svg')) {
+            $this->generateBodySvgs();
         }
 
         if ($force || ! $disk->exists('officers/ketua-umum.webp') || ! $disk->exists('posts/posko-ramadhan.webp')) {
@@ -29,7 +59,7 @@ class PlaceholderAssetGenerator
         }
     }
 
-    private function generateBrandAndBodySvgs(): void
+    private function generateLogo(): void
     {
         $disk = Storage::disk('public');
 
@@ -60,7 +90,12 @@ class PlaceholderAssetGenerator
   <text x="60" y="109" text-anchor="middle" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="10" letter-spacing="2">ANSOR</text>
 </svg>
 SVG;
-        $disk->put('branding/logo-ansor.svg', $ansorLogo);
+        $disk->put(self::LOGO, $ansorLogo);
+    }
+
+    private function generateBodySvgs(): void
+    {
+        $disk = Storage::disk('public');
 
         // 2. MDS Rijalul Ansor (Green triangle with red/gold center & calligraphy bar)
         $mdsSvg = <<<'SVG'

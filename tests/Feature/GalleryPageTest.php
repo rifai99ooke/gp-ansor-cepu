@@ -14,11 +14,13 @@ class GalleryPageTest extends TestCase
 
     public function test_gallery_index_renders_successfully(): void
     {
-        Gallery::factory()->create(['title' => 'Pelantikan Pengurus']);
+        $photo = Gallery::factory()->create(['title' => 'Pelantikan Pengurus', 'image_path' => 'galleries/pelantikan.webp']);
 
         $this->get('/galeri')
             ->assertStatus(200)
-            ->assertSee('Pelantikan Pengurus');
+            ->assertSee('Pelantikan Pengurus')
+            ->assertSee('href="'.$photo->imageUrl(1280).'"', false)
+            ->assertSee('src="'.$photo->imageUrl(800).'"', false);
     }
 
     public function test_gallery_index_filters_by_search_query(): void

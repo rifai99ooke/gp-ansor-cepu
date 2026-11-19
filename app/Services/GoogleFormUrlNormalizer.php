@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
-use Throwable;
+use InvalidArgumentException;
 
 class GoogleFormUrlNormalizer
 {
@@ -19,6 +23,8 @@ class GoogleFormUrlNormalizer
         'docs.google.com',
         'forms.gle',
     ];
+
+    private const FORM_PATH = '/forms/(?:u/[0-9]+/)?d/(?:e/)?[a-zA-Z0-9_-]+';
 
     /**
      * Normalize user input (docs.google.com URL, forms.gle short URL, or pasted <iframe> HTML)
@@ -64,10 +70,18 @@ class GoogleFormUrlNormalizer
             ]);
         }
 
-        // 2. If host is forms.gle, resolve redirect once (5s timeout)
         if ($host === 'forms.gle') {
-            $resolvedUrl = $this->resolveShortUrl($input);
-            if ($resolvedUrl !== null && $this->isDocsGoogleFormsUrl($resolvedUrl)) {
+            if (! self::isAllowedFormUrl($input)) {
+                throw ValidationException::withMessages(['form_url' => 'Tautan pendek Google Form tidak valid.']);
+            }
+
+            try {
+                $resolvedUrl = $this->requestForm($input, resolveOnly: true)['url'] ?? null;
+            } catch (ConnectionException) {
+                $resolvedUrl = null;
+            }
+
+            if (self::isAllowedEmbedUrl($resolvedUrl)) {
                 return [
                     'form_url' => $this->stripEmbeddedParam($resolvedUrl),
                     'embed_url' => $this->ensureEmbeddedParam($resolvedUrl),
@@ -81,8 +95,7 @@ class GoogleFormUrlNormalizer
             ];
         }
 
-        // 3. Host is docs.google.com — verify path starts with /forms/
-        if (! $this->isDocsGoogleFormsUrl($input)) {
+        if (! self::isAllowedEmbedUrl($input)) {
             throw ValidationException::withMessages([
                 'form_url' => 'URL docs.google.com harus merupakan tautan Google Forms (/forms/...).',
             ]);
@@ -99,22 +112,8 @@ class GoogleFormUrlNormalizer
      */
     public static function isAllowedEmbedUrl(?string $url): bool
     {
-        if ($url === null || trim($url) === '') {
-            return false;
-        }
-
-        $parsed = parse_url(trim($url));
-        if (! is_array($parsed)) {
-            return false;
-        }
-
-        $scheme = strtolower($parsed['scheme'] ?? '');
-        $host = strtolower($parsed['host'] ?? '');
-        $path = $parsed['path'] ?? '';
-
-        return $scheme === 'https'
-            && $host === 'docs.google.com'
-            && str_starts_with($path, '/forms/');
+        return self::isAllowedFormUrl($url)
+            && strtolower((string) parse_url(trim($url), PHP_URL_HOST)) === 'docs.google.com';
     }
 
     /**
@@ -122,7 +121,7 @@ class GoogleFormUrlNormalizer
      */
     public static function isAllowedFormUrl(?string $url): bool
     {
-        if ($url === null || trim($url) === '') {
+        if ($url === null || trim($url) === '' || str_contains($url, '\\') || preg_match('/[[:cntrl:]]/', $url)) {
             return false;
         }
 
@@ -135,70 +134,60 @@ class GoogleFormUrlNormalizer
         $host = strtolower($parsed['host'] ?? '');
         $path = $parsed['path'] ?? '';
 
-        if ($scheme !== 'https' || ! in_array($host, self::ALLOWED_HOSTS, true)) {
+        if ($scheme !== 'https' || ! in_array($host, self::ALLOWED_HOSTS, true)
+            || isset($parsed['user']) || isset($parsed['pass']) || ($parsed['port'] ?? 443) !== 443) {
             return false;
         }
 
         if ($host === 'docs.google.com') {
-            return str_starts_with($path, '/forms/');
+            return preg_match('#^'.self::FORM_PATH.'(?:/(?:viewform|edit|formResponse))?/?$#D', $path) === 1;
         }
 
-        return $path !== '' && $path !== '/';
+        return preg_match('#^/[a-zA-Z0-9_-]+/?$#D', $path) === 1;
     }
 
-    private function isDocsGoogleFormsUrl(string $url): bool
+    /**
+     * @return array{url: string, response: ?Response}|null
+     *
+     * @throws ConnectionException
+     */
+    public function requestForm(string $url, bool $resolveOnly = false): ?array
     {
-        $parsed = parse_url($url);
-        if (! is_array($parsed)) {
-            return false;
-        }
+        $deadline = hrtime(true) + 6_000_000_000;
 
-        $scheme = strtolower($parsed['scheme'] ?? '');
-        $host = strtolower($parsed['host'] ?? '');
-        $path = $parsed['path'] ?? '';
-
-        return $scheme === 'https'
-            && $host === 'docs.google.com'
-            && str_starts_with($path, '/forms/');
-    }
-
-    private function resolveShortUrl(string $shortUrl): ?string
-    {
-        try {
-            $currentUrl = $shortUrl;
-
-            for ($i = 0; $i < 5; $i++) {
-                $response = Http::timeout(5)
-                    ->withoutRedirecting()
-                    ->withHeaders([
-                        'User-Agent' => 'GPAnsorPortal/1.0',
-                    ])
-                    ->get($currentUrl);
-
-                if ($response->redirect()) {
-                    $location = $response->header('Location');
-                    if ($location === '') {
-                        return null;
-                    }
-
-                    if ($this->isDocsGoogleFormsUrl($location)) {
-                        return $location;
-                    }
-
-                    $locHost = strtolower((string) parse_url($location, PHP_URL_HOST));
-                    if (in_array($locHost, self::ALLOWED_HOSTS, true)) {
-                        $currentUrl = $location;
-
-                        continue;
-                    }
-
-                    return null;
-                }
-
-                break;
+        for ($requests = 0; $requests < 5 && self::isAllowedFormUrl($url); $requests++) {
+            if ($resolveOnly && self::isAllowedEmbedUrl($url)) {
+                return ['url' => $url, 'response' => null];
             }
-        } catch (Throwable) {
-            return null;
+
+            $remaining = ($deadline - hrtime(true)) / 1_000_000_000;
+            if ($remaining < 0.001) {
+                throw new ConnectionException('Google Forms request timed out.');
+            }
+
+            $response = Http::timeout($remaining)
+                ->connectTimeout(min(4, $remaining))
+                ->withoutRedirecting()
+                ->withHeaders([
+                    'User-Agent' => 'GPAnsorPortal/1.0',
+                    'Accept-Language' => 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+                ])
+                ->get($url);
+
+            if (! $response->redirect()) {
+                return ['url' => $url, 'response' => $response];
+            }
+
+            $location = trim($response->header('Location'));
+            if ($location === '') {
+                return null;
+            }
+
+            try {
+                $url = (string) UriResolver::resolve(new Uri($url), new Uri($location));
+            } catch (InvalidArgumentException) {
+                return null;
+            }
         }
 
         return null;
@@ -219,7 +208,7 @@ class GoogleFormUrlNormalizer
         $parsed = parse_url($url);
         $path = $parsed['path'] ?? '';
 
-        if (preg_match('#^(/forms/d/e/[^/]+|/forms/d/[^/]+)(?:/(edit|formResponse))?/?$#', $path, $matches)) {
+        if (preg_match('#^('.self::FORM_PATH.')(?:/(edit|formResponse))?/?$#D', $path, $matches)) {
             $path = $matches[1].'/viewform';
         } elseif (! str_ends_with($path, '/viewform') && ! str_contains($path, '/viewform')) {
             $path = rtrim($path, '/').'/viewform';

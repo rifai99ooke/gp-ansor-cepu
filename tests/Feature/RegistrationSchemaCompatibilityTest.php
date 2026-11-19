@@ -52,6 +52,10 @@ class RegistrationSchemaCompatibilityTest extends TestCase
             'unknown email collection mode' => [$textQuestion, [null, null, null, null, null, null, 4]],
             'email collection mode with unexpected type' => [$textQuestion, [null, null, null, null, null, null, '1']],
             'malformed form settings' => [$textQuestion, 'unexpected settings'],
+            'numeric validation' => [[123, 'Usia', null, 0, [[456, null, 1, null, [[1, 1, [17]]]]]], null],
+            'text pattern validation' => [[123, 'Kode', null, 0, [[456, null, 0, null, [[4, 301, ['^[A-Z]+']]]]]], null],
+            'checkbox minimum selections' => [[123, 'Minat', null, 4, [[456, [['A'], ['B']], 1, null, [[7, 200, [2]]]]]], null],
+            'malformed validation codes' => [[123, 'Email', null, 0, [[456, null, 1, null, [['2', '102']]]]], null],
             'radio other option' => [[123, 'Pekerjaan', null, 2, [[456, [['Pelajar'], ['', null, null, null, 1]], 1]]], null],
             'checkbox other option' => [[123, 'Minat', null, 4, [[456, [['PKD'], ['', null, null, null, true]], 1]]], null],
         ];
@@ -84,7 +88,7 @@ class RegistrationSchemaCompatibilityTest extends TestCase
             'https://docs.google.com/forms/d/e/CompatibilityTest/formResponse' => Http::response('<div class="vHW8K">Terkirim.</div>'),
         ]);
 
-        $this->post('/pendaftaran', ['entry_456' => 'Ahmad'])
+        $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => 'Ahmad'])
             ->assertRedirect(route('pendaftaran.index'))
             ->assertSessionHasNoErrors()
             ->assertSessionHas('registration_submitted', true);
@@ -102,7 +106,6 @@ class RegistrationSchemaCompatibilityTest extends TestCase
             'email in a name question' => ['Nama pemilik email', null],
             'pos-el in a name question' => ['Nama pemilik pos-el', null],
             'surel in a name question' => ['Nama pemilik surel', null],
-            'email with malformed validation codes' => ['Email', [['2', '102']]],
         ];
     }
 
@@ -117,11 +120,12 @@ class RegistrationSchemaCompatibilityTest extends TestCase
             'https://docs.google.com/forms/d/e/CompatibilityTest/formResponse' => Http::response('<div class="vHW8K">Terkirim.</div>'),
         ]);
 
-        $this->from('/pendaftaran')->post('/pendaftaran', ['entry_456' => 'Ahmad'])
+        $token = $this->registrationToken();
+        $this->from('/pendaftaran')->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => 'Ahmad'])
             ->assertSessionHasErrors(['entry_456' => 'Format Kontak harus berupa alamat email yang valid.']);
         Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
 
-        $this->post('/pendaftaran', ['entry_456' => 'ahmad@example.test'])
+        $this->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => 'ahmad@example.test'])
             ->assertSessionHasNoErrors()
             ->assertSessionHas('registration_submitted', true);
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'

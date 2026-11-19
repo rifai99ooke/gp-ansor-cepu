@@ -21,19 +21,24 @@ All public-facing UI and admin labels are localized in **Indonesian** (`APP_LOCA
 On a clean checkout, install dependencies and initialize the environment and SQLite database:
 
 ```bash
-composer install && cp .env.example .env && php artisan key:generate && touch database/database.sqlite
+composer install && (test -f .env || cp .env.example .env)
 ```
 
-Set `ADMIN_PASSWORD` in `.env` to a unique password with at least 12 characters, including uppercase and lowercase letters, a number, and a symbol. Then run migrations and seeders, link public storage, build frontend assets, and start the server:
+Set `ADMIN_PASSWORD` in `.env` to a unique password with at least 12 characters, including uppercase and lowercase letters, a number, and a symbol. Initialize the site, build frontend assets, and start the local server:
 
 ```bash
-php artisan migrate --seed && php artisan storage:link && npm install && npm run build && php artisan serve
+php artisan app:install --no-interaction && npm install && npm run build
+PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$PWD/config" php artisan serve --no-reload
 ```
+
+`app:install` creates an application key when needed, initializes the database, creates the first admin and core pages, prepares the bundled branding and news placeholder, and links public storage. To generate demo records and images, install Python 3 with Pillow and run `php artisan db:seed --class=DemoSeeder --no-interaction`. Configure a real Google Form in the admin panel to open registration.
 
 Then visit:
 
 - **Public Website**: [http://localhost:8000](http://localhost:8000)
 - **Admin Panel**: [http://localhost:8000/admin](http://localhost:8000/admin)
+
+The local server command loads `config/uploads.ini` in addition to PHP's normal configuration. For production, apply those limits to the PHP runtime serving HTTP and allow a request body of at least 16 MiB in the web server or reverse proxy (for Nginx, `client_max_body_size 16m`). Filament applies the limits shown in each field, including 6 MB for gallery photos and 8 MB for ranting cover photos.
 
 ### Initial Admin Credentials
 
@@ -46,7 +51,7 @@ ADMIN_EMAIL="admin@ansor.id"
 ADMIN_PASSWORD=
 ```
 
-There is no default admin password. Set `ADMIN_PASSWORD` before the initial seed; a missing or weak password stops seeding before any accounts or sample data are created. Rerunning the seeder preserves the existing account's credentials, including any password or username changed through the admin panel. Once the account exists, `ADMIN_PASSWORD` is no longer required for reseeding and can be removed from the environment.
+Set `ADMIN_PASSWORD` before the initial seed. A missing or weak password stops seeding before any accounts or content are created. Rerunning the bootstrap preserves existing accounts and credentials, including any password or username changed through the admin panel. Once an account exists, you can remove `ADMIN_PASSWORD` from the environment.
 
 ---
 
@@ -133,6 +138,18 @@ When configuring **Formulir Pendaftaran** in `/admin/pendaftaran`, the **Tautan 
    ```
    *(The application attempts to resolve the redirect with a 5-second timeout.)*
 
+### Google Forms schedule synchronization
+
+For automatic synchronization, use a Google Form that exposes publishing settings through the Forms API. Enter the ID from its editor URL (`/forms/d/<ID>/edit`) in **ID editor Google Form** and keep the matching respondent URL in the form URL field. The service checks the match before changing Google.
+
+Enable the Google Forms API and supply `GOOGLE_FORMS_CLIENT_ID`, `GOOGLE_FORMS_CLIENT_SECRET`, and `GOOGLE_FORMS_REFRESH_TOKEN` as server secrets. The refresh token must have the `https://www.googleapis.com/auth/forms.body` scope and belong to an account that can edit the form. Use a test form and credentials in staging.
+
+Run Laravel's scheduler each minute using `php artisan schedule:run`. To verify or retry immediately, use **Sinkronkan Google Forms** in the admin panel or run `php artisan registration:sync-google --force --no-interaction`. The portal enforces its closing time immediately. The next successful scheduler run closes acceptance on the direct Google link. Check the sync status and close acceptance in Google manually if synchronization fails. Campaigns without an editor ID require manual opening and closing in Google.
+
+To replace a managed form, deactivate registration and stop accepting responses on the previous Google Form. Enter the replacement link and editor ID, then save. If the portal cannot check the previous form, verify closure directly in Google and use **Pulihkan konfigurasi Google**. The replacement is saved inactive and can be opened in a separate edit.
+
+Native submissions verify the form version and use a one-time token. For an unconfirmed submission, check the response sheet before advising the participant to submit again.
+
 ---
 
 ## SQLite Configuration & Backup
@@ -159,6 +176,8 @@ sqlite3 database/database.sqlite ".backup 'backup-database.sqlite'"
 tar -czf backup-storage.tar.gz storage/app/public
 ```
 
+Take both backups during a pause in editorial writes when their contents need to reflect the same point in time. Restore both into a separate staging environment before releasing a new version. Run the migrations there, relink public storage, and check admin login, representative content and images, and registration configuration. Use the test Google Form to verify receipt and closure on both the portal and direct link before opening public registration.
+
 ---
 
 ## Testing
@@ -168,6 +187,8 @@ Run the automated test suite with PHPUnit:
 ```bash
 php artisan test
 ```
+
+The GitHub Actions workflow runs the tests, frontend build, dependency audits, and a clean installation check for pull requests and pushes to `main`.
 
 The test suite verifies:
 - All public routes (`200 OK` with seeded data), search queries, pagination, and repeated requests with the database cache store
@@ -180,5 +201,5 @@ The test suite verifies:
 
 ## Assumptions & Design Notes
 
-- **Placeholder Assets**: To avoid scraping or hotlinking external photos, `App\Services\PlaceholderAssetGenerator` deterministically generates local SVG emblems (`storage/app/public/branding/logo-ansor.svg` and `storage/app/public/bodies/*.svg`) and responsive WebP illustrations (`officers/*.webp`, `posts/*.webp`, `forms/*.webp`) during `php artisan migrate --seed`. Every image is replaceable via the Filament admin panel.
+- **Placeholder Assets**: `App\Services\PlaceholderAssetGenerator` prepares the core logo and bundled news placeholder during normal seeding. Development-only emblems and responsive WebP illustrations are generated by `DemoSeeder`.
 - **Image Processing**: `App\Services\ImageService` generates `480w`, `800w`, and `1280w` WebP variants using PHP's `gd` extension when available, with an automatic fallback to Python 3 Pillow (`PIL`) on environments without `ext-gd`. Existing up-to-date variants are skipped automatically for fast seeding and test execution.

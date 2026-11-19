@@ -107,6 +107,48 @@ class AdminConfigurationWorkflowTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_stale_admin_tab_cannot_reopen_registration(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $form = RegistrationForm::factory()->create(['is_active' => true]);
+        $staleTab = Livewire::test(RegistrationPage::class);
+
+        Livewire::test(RegistrationPage::class)->fillForm(['is_active' => false])
+            ->call('save')->assertHasNoFormErrors();
+
+        $staleTab->fillForm(['title' => 'Judul dari tab lama'])
+            ->call('save')->assertHasFormErrors(['form_url']);
+
+        $this->assertFalse($form->refresh()->is_active);
+    }
+
+    public function test_sync_metadata_does_not_invalidate_an_admin_edit(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $form = RegistrationForm::factory()->create();
+        $page = Livewire::test(RegistrationPage::class);
+
+        $form->forceFill(['google_accepting_responses' => true, 'google_synced_at' => now()])->saveQuietly();
+
+        $page->fillForm(['title' => 'Judul baru'])->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame('Judul baru', $form->refresh()->title);
+        $this->assertTrue($form->google_accepting_responses);
+    }
+
+    public function test_rejects_a_registration_schedule_that_ends_before_it_begins(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $form = RegistrationForm::factory()->create();
+        $originalClose = $form->closes_at;
+
+        Livewire::test(RegistrationPage::class)
+            ->fillForm(['opens_at' => now()->addDays(2)->toDateTimeString(), 'closes_at' => now()->addDay()->toDateTimeString()])
+            ->call('save')->assertHasFormErrors(['closes_at']);
+
+        $this->assertTrue($form->fresh()->closes_at->equalTo($originalClose));
+    }
+
     #[DataProvider('invalidRegistrationValues')]
     public function test_rejects_invalid_registration_configuration_without_saving_it(string $field, string $value): void
     {

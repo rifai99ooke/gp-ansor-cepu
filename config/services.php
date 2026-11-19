@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'google_forms' => [
+        'client_id' => env('GOOGLE_FORMS_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_FORMS_CLIENT_SECRET'),
+        'refresh_token' => env('GOOGLE_FORMS_REFRESH_TOKEN'),
+    ],
+
 ];

@@ -75,7 +75,8 @@ class PostController extends Controller
     {
         $sessionKey = "viewed_post_{$post->id}";
         if (! session()->has($sessionKey)) {
-            $post->increment('views_count');
+            $post->newQuery()->whereKey($post->getKey())->toBase()->increment('views_count');
+            $post->views_count++;
             session()->put($sessionKey, true);
         }
     }

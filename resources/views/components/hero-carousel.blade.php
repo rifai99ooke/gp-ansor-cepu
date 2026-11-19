@@ -4,7 +4,17 @@
 ])
 
 @if($slides->isNotEmpty())
-    <div data-hero-carousel class="w-full">
+    <div data-hero-carousel role="group" aria-roledescription="karusel" aria-label="Berita utama" class="w-full">
+        @if($slides->count() > 1)
+            <div class="flex justify-end">
+                <button
+                    type="button"
+                    data-hero-rotation
+                    hidden
+                    class="mb-1 min-h-11 rounded-md px-3 text-[13px] font-medium text-emerald-800 underline decoration-emerald-600/40 underline-offset-4 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                >Jeda putar otomatis</button>
+            </div>
+        @endif
         <div class="swiper rounded-2xl shadow-xl overflow-hidden {{ $heightClass }}">
             <div class="swiper-wrapper h-full">
                 @foreach($slides as $index => $slide)
@@ -14,10 +24,10 @@
                         $coverUrl = $slide->coverUrl(1280);
                         $coverSrcset = $slide->coverSrcset();
                     @endphp
-                    <div class="swiper-slide relative h-full w-full">
+                    <div class="swiper-slide relative h-full w-full" @if($index !== 0) inert @endif>
                         <a
                             href="{{ $slide->url() }}"
-                            class="block relative w-full h-full group focus:outline-none"
+                            class="block relative w-full h-full group focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
                         >
                             <img
                                 src="{{ $coverUrl }}"
@@ -52,7 +62,7 @@
 
         {{-- Centered Dots Below --}}
         @if($slides->count() > 1)
-            <div data-hero-dots class="mt-3.5 flex items-center justify-center gap-1.5" role="tablist" aria-label="Pilih slide berita utama">
+            <div data-hero-dots class="mt-3.5 flex items-center justify-center gap-1.5" role="group" aria-label="Pilih slide berita utama">
                 @foreach($slides as $index => $slide)
                     <button
                         type="button"

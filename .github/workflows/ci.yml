@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: '8.5'
+          extensions: gd, intl, mbstring, pdo_sqlite, zip
+          tools: composer:v2
+          coverage: none
+        env:
+          fail-fast: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Install PHP and JavaScript dependencies
+        run: |
+          composer validate --strict --no-interaction
+          composer install --prefer-dist --no-interaction --no-progress
+          npm ci
+      - name: Build frontend assets
+        run: npm run build
+      - name: Set up Pillow for demo fixtures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ansor-python"
+          "$RUNNER_TEMP/ansor-python/bin/python3" -m pip install Pillow==12.1.1
+          echo "$RUNNER_TEMP/ansor-python/bin" >> "$GITHUB_PATH"
+      - name: Run the test suite
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          vendor/bin/phpunit
+      - name: Audit dependencies
+        run: |
+          composer audit --locked --no-interaction
+          npm audit --audit-level=high
+      - name: Verify clean installation without Python
+        env:
+          ADMIN_PASSWORD: 'Test-Only-Install-Password-1934!'
+        run: |
+          php_binary="$(command -v php)"
+          mkdir -p "$RUNNER_TEMP/ansor-install-path"
+          PATH="$RUNNER_TEMP/ansor-install-path" "$php_binary" artisan app:install --no-interaction
+          test -s public/storage/branding/logo-ansor.svg
+          test -s public/storage/placeholders/news-default.webp
+          test -s public/build/manifest.json
+          APP_ENV=production APP_DEBUG=false php artisan optimize --no-interaction

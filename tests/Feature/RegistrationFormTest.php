@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Enums\RegistrationSubmissionResult;
 use App\Models\RegistrationForm;
 use App\Services\GoogleFormSchemaService;
 use App\Services\GoogleFormUrlNormalizer;
@@ -136,7 +137,7 @@ class RegistrationFormTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->get('/pendaftaran')
+        $page = $this->get('/pendaftaran')
             ->assertStatus(200)
             ->assertSee('Formulir Isian Pendaftaran')
             ->assertSee('Nama')
@@ -148,6 +149,7 @@ class RegistrationFormTest extends TestCase
 
         $this->followingRedirects()
             ->post('/pendaftaran', [
+                'submission_token' => $this->registrationToken($page),
                 'entry_2005620554' => 'Ahmad Ansor',
                 'entry_1045781291' => 'ahmad@gpansor.or.id',
                 'entry_1065046570' => 'Jl. Kramat Raya No. 65A, Jakarta Pusat',
@@ -178,6 +180,7 @@ class RegistrationFormTest extends TestCase
 
         // 1. Successful checkbox submission sends repeated entry.333444555 keys
         $this->post('/pendaftaran', [
+            'submission_token' => $this->registrationToken(),
             'entry_2005620554' => 'Budi Santoso',
             'entry_333444555' => ['PKD', 'Diklatsar Banser'],
         ])->assertRedirect(route('pendaftaran.index'));
@@ -189,6 +192,7 @@ class RegistrationFormTest extends TestCase
 
         // 2. Invalid checkbox option is rejected by validation
         $this->post('/pendaftaran', [
+            'submission_token' => $this->registrationToken(),
             'entry_2005620554' => 'Budi Santoso',
             'entry_333444555' => ['Opsi Tidak Valid'],
         ])
@@ -198,6 +202,7 @@ class RegistrationFormTest extends TestCase
 
         // 3. Failed upstream response redirects back with form error instead of false success
         $this->post('/pendaftaran', [
+            'submission_token' => $this->registrationToken(),
             'entry_2005620554' => 'Budi Santoso',
             'entry_333444555' => ['PKD'],
         ])
@@ -218,11 +223,13 @@ class RegistrationFormTest extends TestCase
             'https://accounts.google.com/ServiceLogin' => Http::response('<html><body>Sign in</body></html>'),
         ]);
 
-        $this->post('/pendaftaran', ['entry_456' => 'Peserta Uji'])
+        $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => 'Peserta Uji'])
             ->assertRedirect(route('pendaftaran.index'))
-            ->assertSessionHasErrors(['form' => 'Gagal mengirim data pendaftaran ke server. Silakan coba beberapa saat lagi.'])
-            ->assertSessionHasInput('entry_456', 'Peserta Uji')
+            ->assertSessionHasErrors(['form' => 'Google Form menolak pengiriman. Gunakan tautan Google Form untuk melanjutkan.'])
+            ->assertSessionMissing('_old_input')
             ->assertSessionMissing('registration_submitted');
+
+        $this->get('/pendaftaran')->assertOk()->assertSee('Buka Google Form');
 
         Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://accounts.google.com/'));
     }
@@ -248,11 +255,43 @@ class RegistrationFormTest extends TestCase
             'https://docs.google.com/forms/d/e/SubmissionTest/formResponse' => Http::response($body),
         ]);
 
-        $this->post('/pendaftaran', ['entry_456' => 'Peserta Uji'])
+        $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => 'Peserta Uji'])
             ->assertRedirect(route('pendaftaran.index'))
-            ->assertSessionHasErrors(['form'])
-            ->assertSessionHasInput('entry_456', 'Peserta Uji')
+            ->assertSessionHasErrors(['form' => 'Status pengiriman belum dapat dikonfirmasi. Hubungi panitia untuk mengecek jawaban Anda sebelum mengirim ulang.'])
+            ->assertSessionMissing('_old_input')
             ->assertSessionMissing('registration_submitted');
+
+        $this->get('/pendaftaran')->assertOk()->assertSee('Hubungi Panitia')->assertDontSee('Kirim Pendaftaran');
+        Http::assertSentCount(3);
+    }
+
+    public function test_a_submission_connection_failure_does_not_retry_the_post(): void
+    {
+        Http::preventStrayRequests();
+        $this->createSubmissionForm();
+        $attempts = 0;
+        $failConnection = Http::failedConnection();
+        Http::fake([
+            'https://docs.google.com/forms/d/e/SubmissionTest/viewform' => Http::response($this->submissionFormHtml()),
+            'https://docs.google.com/forms/d/e/SubmissionTest/formResponse' => function (Request $request) use (&$attempts, $failConnection) {
+                $attempts++;
+
+                return $failConnection($request);
+            },
+        ]);
+
+        $token = $this->registrationToken();
+        $this->from('/pendaftaran')->followingRedirects()
+            ->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => 'Peserta Uji'])
+            ->assertOk()
+            ->assertSee('Status Pengiriman Belum Terkonfirmasi')
+            ->assertSee('Hubungi panitia untuk mengecek jawaban Anda sebelum mengirim ulang.')
+            ->assertSee('Hubungi Panitia')
+            ->assertDontSee('Buka Google Form')
+            ->assertDontSee('Kirim Pendaftaran')
+            ->assertSessionMissing('_old_input');
+
+        $this->assertSame(1, $attempts);
     }
 
     /**
@@ -282,7 +321,7 @@ class RegistrationFormTest extends TestCase
             'https://docs.google.com/forms/d/e/SubmissionTest/formResponse' => Http::response($body),
         ]);
 
-        $this->post('/pendaftaran', ['entry_456' => 'Peserta Uji'])
+        $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => 'Peserta Uji'])
             ->assertRedirect(route('pendaftaran.index'))
             ->assertSessionHasNoErrors()
             ->assertSessionHas('registration_submitted', true);
@@ -326,8 +365,8 @@ class RegistrationFormTest extends TestCase
             'entry_1065046570' => 'Alamat Uji',
         ])
             ->assertRedirect(route('pendaftaran.index'))
-            ->assertSessionHasErrors(['form' => 'Formulir pendaftaran belum dapat dimuat. Silakan coba lagi atau isi melalui Google Form.'])
-            ->assertSessionHasInput('entry_456', 'Peserta Uji')
+            ->assertSessionHasErrors(['form' => 'Formulir ini sudah berubah atau kedaluwarsa. Muat ulang formulir sebelum mengisi kembali.'])
+            ->assertSessionMissing('_old_input')
             ->assertSessionMissing('registration_submitted');
 
         Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
@@ -362,16 +401,18 @@ class RegistrationFormTest extends TestCase
             'https://docs.google.com/forms/d/e/SubmissionTest/formResponse' => Http::response('<div class="vHW8K">Jawaban Anda telah direkam.</div>'),
         ]);
 
-        $submitted = app(GoogleFormSchemaService::class)->submit(RegistrationForm::query()->firstOrFail(), [
+        $form = RegistrationForm::query()->firstOrFail();
+        $service = app(GoogleFormSchemaService::class);
+        $submitted = $service->submit($form, $service->getSchema($form), [
             'entry_2005620554' => 'Peserta Uji',
         ]);
 
-        $this->assertFalse($submitted);
+        $this->assertSame(RegistrationSubmissionResult::Rejected, $submitted);
         Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
     }
 
     #[DataProvider('schemaCacheStores')]
-    public function test_schema_fetch_recovers_immediately_after_failure(string $cacheStore): void
+    public function test_schema_fetch_recovers_after_the_temporary_failure_expires(string $cacheStore): void
     {
         config(['cache.default' => $cacheStore]);
         Http::preventStrayRequests();
@@ -383,6 +424,10 @@ class RegistrationFormTest extends TestCase
         ]);
 
         $this->get('/pendaftaran')->assertOk()->assertSee('Formulir Belum Dapat Dimuat');
+        $this->get('/pendaftaran')->assertOk()->assertSee('Buka Google Form');
+        Http::assertSentCount(1);
+
+        $this->travel(31)->seconds();
         $this->get('/pendaftaran')->assertOk()->assertSee('name="entry_456"', false)->assertDontSee('Formulir Belum Dapat Dimuat');
         $this->get('/pendaftaran')->assertOk()->assertSee('name="entry_456"', false);
 
@@ -448,16 +493,19 @@ class RegistrationFormTest extends TestCase
         ];
     }
 
-    public function test_saving_registration_invalidates_the_cached_schema(): void
+    #[DataProvider('cachedSchemaBodies')]
+    public function test_saving_registration_invalidates_the_cached_schema(string $previousBody): void
     {
         Http::preventStrayRequests();
         $this->createSubmissionForm();
         Http::fake([
             'https://docs.google.com/forms/d/e/SubmissionTest/viewform' => Http::sequence()
-                ->push($this->submissionFormHtml())
+                ->push($previousBody)
                 ->push('<script>var FB_PUBLIC_LOAD_DATA_ = [null,["Deskripsi",[[123,"Organisasi",null,0,[[789,null,1]]]],null,null,null,null,null,null,"Pendaftaran"]];</script>'),
         ]);
-        $this->get('/pendaftaran')->assertOk()->assertSee('name="entry_456"', false);
+        $this->get('/pendaftaran')->assertOk();
+        $this->get('/pendaftaran')->assertOk();
+        Http::assertSentCount(1);
         RegistrationForm::query()->firstOrFail()->update(['title' => 'Pendaftaran Diperbarui']);
 
         $this->get('/pendaftaran')
@@ -466,6 +514,15 @@ class RegistrationFormTest extends TestCase
             ->assertDontSee('name="entry_456"', false);
 
         Http::assertSentCount(2);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function cachedSchemaBodies(): array
+    {
+        return [
+            'supported' => ['<script>var FB_PUBLIC_LOAD_DATA_ = [null,[null,[[123,"Nama",null,0,[[456,null,1]]]]]];</script>'],
+            'unsupported' => ['<html>Sign in to Google</html>'],
+        ];
     }
 
     public function test_missing_form_url_has_no_schema_and_makes_no_http_request(): void
@@ -484,21 +541,21 @@ class RegistrationFormTest extends TestCase
         Http::fake([
             'https://forms.gle/RecoverableShortLink' => Http::sequence()
                 ->push('Unavailable', 503)
-                ->push('', 302, ['Location' => 'https://docs.google.com/forms/d/e/SubmissionTest/viewform']),
+                ->whenEmpty(Http::response('', 302, ['Location' => 'https://docs.google.com/forms/d/e/SubmissionTest/viewform'])),
             'https://docs.google.com/forms/d/e/SubmissionTest/viewform' => Http::response($this->submissionFormHtml()),
             'https://docs.google.com/forms/d/e/SubmissionTest/formResponse' => Http::response('<div class="vHW8K">Jawaban Anda telah direkam.</div>'),
         ]);
         RegistrationForm::factory()->create(['form_url' => 'https://forms.gle/RecoverableShortLink']);
 
         $this->get('/pendaftaran')->assertOk()->assertSee('name="entry_456"', false);
-        $this->post('/pendaftaran', ['entry_456' => 'Peserta Uji'])
+        $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => 'Peserta Uji'])
             ->assertRedirect(route('pendaftaran.index'))
             ->assertSessionHasNoErrors()
             ->assertSessionHas('registration_submitted', true);
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://docs.google.com/forms/d/e/SubmissionTest/formResponse');
-        Http::assertSentCount(4);
+        Http::assertSentCount(6);
     }
 
     public function test_short_link_retry_does_not_follow_redirects_to_unapproved_hosts(): void
@@ -516,6 +573,38 @@ class RegistrationFormTest extends TestCase
 
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'unapproved.example.test'));
         Http::assertSentCount(2);
+    }
+
+    public function test_viewer_follows_a_relative_forms_redirect_and_submits_to_the_resolved_form(): void
+    {
+        Http::preventStrayRequests();
+        $this->createSubmissionForm();
+        $resolved = 'https://docs.google.com/forms/d/e/ResolvedTest';
+        Http::fake([
+            'https://docs.google.com/forms/d/e/SubmissionTest/viewform' => Http::response('', 302, [
+                'Location' => '/forms/d/e/ResolvedTest/viewform',
+            ]),
+            $resolved.'/viewform' => Http::response($this->submissionFormHtml()),
+            $resolved.'/formResponse' => Http::response('<div class="vHW8K">Jawaban diterima.</div>'),
+        ]);
+
+        $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => 'Peserta Uji'])
+            ->assertSessionHas('registration_submitted', true);
+        Http::assertSentCount(5);
+    }
+
+    public function test_viewer_redirect_outside_the_form_paths_disables_portal_submission(): void
+    {
+        Http::preventStrayRequests();
+        $this->createSubmissionForm();
+        Http::fake([
+            'https://docs.google.com/forms/d/e/SubmissionTest/viewform' => Http::response('', 302, [
+                'Location' => '/document/d/example/edit',
+            ]),
+        ]);
+
+        $this->get('/pendaftaran')->assertOk()->assertSee('Buka Google Form')->assertDontSee('Kirim Pendaftaran');
+        Http::assertSentCount(1);
     }
 
     private function createSubmissionForm(): void

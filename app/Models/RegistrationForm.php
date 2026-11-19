@@ -27,6 +27,7 @@ class RegistrationForm extends Model
         'form_url',
         'embed_url',
         'responses_url',
+        'google_form_id',
         'opens_at',
         'closes_at',
         'is_active',
@@ -38,6 +39,8 @@ class RegistrationForm extends Model
         return [
             'opens_at' => 'datetime',
             'closes_at' => 'datetime',
+            'google_accepting_responses' => 'boolean',
+            'google_synced_at' => 'datetime',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];
@@ -57,10 +60,22 @@ class RegistrationForm extends Model
                 $form->form_url = $normalized['form_url'];
                 $form->embed_url = $normalized['embed_url'];
             }
+
+            if ($form->exists && $form->isDirty(['form_url', 'google_form_id'])) {
+                $form->google_accepting_responses = null;
+                $form->google_synced_at = null;
+                $form->google_sync_error = null;
+            }
         });
 
         static::saved(function (RegistrationForm $form): void {
-            app(GoogleFormSchemaService::class)->forgetCache($form->form_url);
+            $urls = array_unique([$form->form_url, $form->getRawOriginal('form_url')]);
+            $form->getConnection()->afterCommit(static function () use ($urls): void {
+                $schemaService = app(GoogleFormSchemaService::class);
+                foreach ($urls as $url) {
+                    $schemaService->forgetCache($url);
+                }
+            });
 
             if (($form->wasRecentlyCreated || $form->wasChanged('cover_image')) && filled($form->cover_image)) {
                 app(ImageService::class)->generateWebpVariants($form->cover_image);
@@ -88,6 +103,18 @@ class RegistrationForm extends Model
 
     public function status(): RegistrationStatus
     {
+        $scheduled = $this->scheduledStatus();
+        if ($scheduled === RegistrationStatus::Open && filled($this->google_form_id)
+            && ($this->google_accepting_responses !== true || $this->google_synced_at === null
+                || $this->google_synced_at->lt(now()->subMinutes(15)))) {
+            return RegistrationStatus::Unavailable;
+        }
+
+        return $scheduled;
+    }
+
+    public function scheduledStatus(): RegistrationStatus
+    {
         if (! $this->is_active) {
             return RegistrationStatus::Closed;
         }
@@ -98,7 +125,7 @@ class RegistrationForm extends Model
             return RegistrationStatus::Upcoming;
         }
 
-        if ($this->closes_at !== null && $now->gt($this->closes_at)) {
+        if ($this->closes_at !== null && $now->gte($this->closes_at)) {
             return RegistrationStatus::Closed;
         }
 
