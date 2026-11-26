@@ -7,8 +7,10 @@ namespace App\Providers;
 use App\Services\PublicMediaCleanup;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
-use Filament\Forms\Components\RichEditor;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Blade;
@@ -42,7 +44,12 @@ class AppServiceProvider extends ServiceProvider
 
         CreateRecord::disableCreateAnother();
         CreateAction::configureUsing(fn (CreateAction $action) => $action->createAnother(false));
-        RichEditor::configureUsing(fn (RichEditor $editor) => $editor->disableToolbarButtons(['codeBlock']));
+
+        $centerDeleteModal = static function (Action $action): void {
+            $action->extraModalWindowAttributes(['class' => 'gp-centered-modal'], merge: true);
+        };
+        DeleteAction::configureUsing($centerDeleteModal);
+        DeleteBulkAction::configureUsing($centerDeleteModal);
 
         if (config('database.default') === 'sqlite') {
             try {

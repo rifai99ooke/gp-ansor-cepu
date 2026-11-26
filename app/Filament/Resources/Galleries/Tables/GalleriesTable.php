@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Galleries\Tables;
 
+use App\Filament\Resources\Galleries\Pages\ListGalleries;
+use App\Models\Gallery;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class GalleriesTable
 {
@@ -24,7 +29,7 @@ class GalleriesTable
                 $livewire->tableSort = null;
             })
             ->reorderRecordsTriggerAction(fn (Action $action): Action => $action->hidden())
-            ->defaultSort('sort_order')
+            ->defaultSort(fn (Builder $query): Builder => $query->ordered())
             ->columns([
                 ViewColumn::make('drag_handle')
                     ->label('')
@@ -35,6 +40,7 @@ class GalleriesTable
                 ImageColumn::make('image_path')
                     ->label('Foto')
                     ->disk('public')
+                    ->defaultImageUrl(fn (Gallery $record): string => $record->imageUrl())
                     ->square(),
 
                 TextColumn::make('title')
@@ -47,8 +53,45 @@ class GalleriesTable
                     ->date('j M Y'),
             ])
             ->recordActions([
+                self::moveAction('moveUp', 'Naikkan', Heroicon::OutlinedArrowUp, -1),
+                self::moveAction('moveDown', 'Turunkan', Heroicon::OutlinedArrowDown, 1),
                 EditAction::make(),
                 DeleteAction::make(),
             ]);
+    }
+
+    private static function moveAction(string $name, string $label, Heroicon $icon, int $offset): Action
+    {
+        return Action::make($name)
+            ->label(fn (Gallery $record): string => "{$label} {$record->title}")
+            ->icon($icon)
+            ->iconButton()
+            ->color('gray')
+            ->extraAttributes(['data-gallery-move' => $name])
+            ->disabled(function (Gallery $record, ListGalleries $livewire) use ($offset): bool {
+                if ($livewire->hasTableSearch()) {
+                    return true;
+                }
+
+                $records = $livewire->getTableRecords();
+                $boundaryRecord = $offset < 0 ? $records->first() : $records->last();
+
+                return $record->is($boundaryRecord);
+            })
+            ->action(function (Gallery $record, ListGalleries $livewire) use ($offset): void {
+                DB::transaction(function () use ($record, $livewire, $offset): void {
+                    $order = Gallery::query()->ordered()->lockForUpdate()->pluck('id')->all();
+                    $currentIndex = array_search($record->getKey(), $order, true);
+
+                    if ($currentIndex === false || ! isset($order[$currentIndex + $offset])) {
+                        return;
+                    }
+
+                    $newIndex = $currentIndex + $offset;
+                    [$order[$currentIndex], $order[$newIndex]] = [$order[$newIndex], $order[$currentIndex]];
+
+                    $livewire->reorderTable($order, $record->getKey());
+                }, attempts: 3);
+            });
     }
 }

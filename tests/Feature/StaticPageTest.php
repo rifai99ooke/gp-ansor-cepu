@@ -54,12 +54,16 @@ class StaticPageTest extends TestCase
             ->assertSee('Peraturan Dasar dan Peraturan Rumah Tangga.');
     }
 
-    public function test_static_page_returns_404_when_slug_missing_from_database(): void
+    public function test_unconfigured_vision_and_mission_page_shows_an_empty_state(): void
     {
-        // No pages seeded — controller calls firstOrFail()
-        $this->get('/profil/visi-misi')->assertStatus(404);
-        $this->get('/program')->assertStatus(404);
-        $this->get('/dokumen')->assertStatus(404);
+        $this->get(route('profil.visi-misi'))->assertOk()->assertSee('Visi dan misi belum tersedia.');
+        $this->assertDatabaseMissing('pages', ['slug' => 'visi-misi']);
+    }
+
+    public function test_program_and_documents_return_404_when_missing_from_database(): void
+    {
+        $this->get('/program')->assertNotFound();
+        $this->get('/dokumen')->assertNotFound();
     }
 
     public function test_contact_page_renders_successfully(): void

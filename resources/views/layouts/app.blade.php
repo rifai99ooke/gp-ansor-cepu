@@ -1,17 +1,11 @@
 @php
+    use App\Models\Setting;
     use App\Services\ImageService;
 
     $siteName = setting('site_name', 'GP Ansor');
     $siteFullName = setting('site_full_name', 'Gerakan Pemuda Ansor');
     $siteTagline = setting('site_tagline', 'Membentuk generasi muda yang berakhlak mulia, nasionalis, dan siap menghadapi tantangan masa depan.');
-    $faviconUrl = ImageService::url(setting('site_favicon', 'branding/logo-ansor.svg'));
-    $faviconExt = strtolower(pathinfo((string) $faviconUrl, PATHINFO_EXTENSION));
-    $faviconMime = match ($faviconExt) {
-        'png' => 'image/png',
-        'webp' => 'image/webp',
-        'ico' => 'image/x-icon',
-        default => 'image/svg+xml',
-    };
+    $faviconUrl = Setting::faviconUrl();
     $logoUrl = url(ImageService::url(setting('site_logo', 'branding/logo-ansor.svg')) ?? '/storage/branding/logo-ansor.svg');
 
     $pageTitle = isset($title) && filled($title)
@@ -71,7 +65,7 @@
     <link rel="canonical" href="{{ $canonicalUrl }}">
 
     @if($faviconUrl)
-        <link rel="icon" type="{{ $faviconMime }}" href="{{ $faviconUrl }}">
+        <link rel="icon" href="{{ $faviconUrl }}">
     @endif
 
     {{-- Open Graph --}}

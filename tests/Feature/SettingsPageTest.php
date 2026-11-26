@@ -16,7 +16,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
-use Mockery\MockInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -139,47 +138,54 @@ class SettingsPageTest extends TestCase
         $this->assertDatabaseHas('settings', ['key' => 'site_name', 'value' => 'Ansor Baru']);
     }
 
-    public function test_branding_uploads_are_saved_with_the_updated_form(): void
+    public function test_saving_a_logo_updates_the_website_and_admin_favicons(): void
     {
-        Storage::fake('public');
+        $disk = Storage::fake('public');
         $this->actingAs(User::factory()->create());
-        Setting::clearCache();
+        $legacyFavicon = 'branding/legacy-favicon.png';
+        $disk->put($legacyFavicon, 'legacy favicon');
+        Setting::setValue('site_favicon', $legacyFavicon);
 
         $page = Livewire::test(SettingsPage::class)
+            ->assertDontSee('Ikon Situs (Favicon)')
             ->fillForm([
                 'site_logo' => UploadedFile::fake()->createWithContent('logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5e8AAAAASUVORK5CYII=')),
-                'site_favicon' => UploadedFile::fake()->createWithContent('favicon.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5e8AAAAASUVORK5CYII=')),
             ])
             ->call('save')
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertRedirect(SettingsPage::getUrl());
 
-        Storage::disk('public')->assertExists([
-            Setting::getValue('site_logo'),
-            Setting::getValue('site_favicon'),
-        ]);
+        $logo = Setting::getValue('site_logo');
+        $disk->assertExists([$logo, $legacyFavicon]);
+        $this->assertDatabaseHas('settings', ['key' => 'site_favicon', 'value' => $legacyFavicon]);
+        $this->assertFaviconOnAdminAndWebsite(ImageService::url($logo, 480));
         $this->assertSame($page->get('data'), $page->get('savedData'));
     }
 
-    public function test_swapping_logo_and_favicon_preserves_both_files(): void
+    public function test_removing_a_custom_logo_restores_the_bundled_favicon(): void
     {
-        Storage::fake('public');
-        $this->mock(ImageService::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('generateWebpVariants')->andReturnUsing(fn (string $path): string => $path);
-        });
+        $disk = Storage::fake('public');
         $this->actingAs(User::factory()->create());
-        Storage::disk('public')->put('branding/logo.png', 'logo');
-        Storage::disk('public')->put('branding/favicon.png', 'favicon');
-        Setting::setValue('site_logo', 'branding/logo.png');
-        Setting::setValue('site_favicon', 'branding/favicon.png');
+        $disk->put('branding/logo-ansor.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        $disk->put('branding/custom.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5e8AAAAASUVORK5CYII='));
+        Setting::setValue('site_logo', 'branding/custom.png');
 
-        Livewire::test(SettingsPage::class)
-            ->fillForm(['site_logo' => ['branding/favicon.png'], 'site_favicon' => ['branding/logo.png']])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        Livewire::test(SettingsPage::class)->fillForm(['site_logo' => []])
+            ->call('save')->assertHasNoFormErrors();
 
-        $this->assertDatabaseHas('settings', ['key' => 'site_logo', 'value' => 'branding/favicon.png']);
-        $this->assertDatabaseHas('settings', ['key' => 'site_favicon', 'value' => 'branding/logo.png']);
-        Storage::disk('public')->assertExists(['branding/logo.png', 'branding/favicon.png']);
+        $this->assertFaviconOnAdminAndWebsite('/storage/branding/logo-ansor.svg');
+    }
+
+    private function assertFaviconOnAdminAndWebsite(string $expectedHref): void
+    {
+        foreach (['/', '/admin/pengaturan'] as $path) {
+            $response = $this->get($path)->assertOk();
+            $document = new DOMDocument;
+            $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $icon = (new DOMXPath($document))->query('//head/link[@rel="icon"]')->item(0);
+
+            $this->assertSame($expectedHref, $icon?->getAttribute('href'), $path);
+        }
     }
 
     /**

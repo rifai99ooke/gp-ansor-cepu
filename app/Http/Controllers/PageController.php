@@ -11,7 +11,10 @@ class PageController extends Controller
 {
     public function visiMisi(): View
     {
-        return $this->renderPage('visi-misi');
+        return view('pages.show', [
+            'page' => Page::findOrNewVisionMission(),
+            'emptyMessage' => 'Visi dan misi belum tersedia.',
+        ]);
     }
 
     public function program(): View

@@ -12,7 +12,7 @@ use App\Models\Officer;
 use App\Models\Post;
 use App\Models\RegistrationForm;
 use App\Models\Setting;
-use Database\Seeders\DemoSeeder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -22,14 +22,13 @@ class PublicRoutesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_all_public_routes_render_successfully_with_seed_data(): void
+    public function test_all_public_routes_render_successfully_with_content(): void
     {
-        $this->seed(DemoSeeder::class);
-
-        $berita = Post::query()->published()->ofType(PostType::Berita)->firstOrFail();
-        $officer = Officer::query()->firstOrFail();
-        $body = Body::query()->firstOrFail();
-        $form = RegistrationForm::query()->active()->firstOrFail();
+        $this->seed();
+        $berita = Post::factory()->create();
+        $officer = Officer::factory()->create();
+        $body = Body::factory()->create();
+        $form = RegistrationForm::factory()->create(['is_active' => false]);
 
         $routes = [
             '/',
@@ -60,14 +59,16 @@ class PublicRoutesTest extends TestCase
 
     public function test_search_and_pagination_work_on_berita_and_beranda(): void
     {
-        $this->seed(DemoSeeder::class);
+        Post::factory()->create(['title' => 'Posko Ramadhan']);
+        Post::factory()->create(['title' => 'Pelatihan Banser']);
+        Post::factory()->count(10)->create();
 
         // Search on Beranda
         $this->get('/?q=Ramadhan')
             ->assertStatus(200)
             ->assertSee('Posko Ramadhan');
 
-        // Pagination on Beranda (6 per page, 30 total)
+        // Pagination on Beranda (6 per page)
         $this->get('/?page=2')
             ->assertStatus(200);
 
@@ -76,7 +77,7 @@ class PublicRoutesTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Banser');
 
-        // Pagination on Berita (9 per page, 30 total)
+        // Pagination on Berita (9 per page)
         $this->get('/berita?page=2')
             ->assertStatus(200);
 
@@ -86,7 +87,7 @@ class PublicRoutesTest extends TestCase
             ->assertSee('Belum ada berita');
 
         // Pagination on Galeri (max 9 per page)
-        Gallery::factory()->count(3)->create();
+        Gallery::factory()->count(10)->create();
         $this->get('/galeri')
             ->assertStatus(200)
             ->assertSee('?page=2');
@@ -115,6 +116,33 @@ class PublicRoutesTest extends TestCase
 
         $post->update(['title' => 'Judul hasil penyuntingan']);
         $this->get('/sitemap.xml')->assertOk()->assertSee('<lastmod>'.now()->toAtomString().'</lastmod>', false);
+    }
+
+    public function test_pages_hide_the_headline_banner_when_no_article_is_featured(): void
+    {
+        $post = Post::factory()->create(['cover_image' => null]);
+
+        foreach (['/', '/berita'] as $uri) {
+            $this->get($uri)
+                ->assertOk()
+                ->assertSee($post->title)
+                ->assertDontSee('data-hero-carousel', false);
+        }
+    }
+
+    public function test_headline_banner_contains_only_published_featured_articles(): void
+    {
+        Post::factory()->create(['cover_image' => null]);
+        Post::factory()->featured()->draft()->create(['cover_image' => null]);
+        Post::factory()->featured()->create(['published_at' => now()->addDay(), 'cover_image' => null]);
+        $headline = Post::factory()->featured()->create(['cover_image' => null]);
+
+        foreach (['/', '/berita'] as $uri) {
+            $this->get($uri)
+                ->assertOk()
+                ->assertSee('data-hero-carousel', false)
+                ->assertViewHas('heroSlides', fn (Collection $slides): bool => $slides->modelKeys() === [$headline->id]);
+        }
     }
 
     public function test_html_sanitization_and_auto_excerpt_on_post_save(): void

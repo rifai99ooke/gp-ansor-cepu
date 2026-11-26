@@ -32,6 +32,7 @@ class AdminDashboardTest extends TestCase
         Officer::factory()->count(2)->create();
         Body::factory()->count(3)->create();
         Gallery::factory()->count(4)->create();
+        Gallery::factory()->create(['image_path' => null]);
         RegistrationForm::factory()->create(['title' => 'Pendaftaran Aktif']);
 
         Livewire::test(DashboardBannerWidget::class)

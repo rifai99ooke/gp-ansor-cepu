@@ -9,6 +9,7 @@ use App\Enums\PostType;
 use App\Filament\Resources\Posts\PostResource;
 use App\Models\Post;
 use Filament\Actions\Action;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -28,6 +29,8 @@ class LatestPostsWidget extends BaseWidget
                 Post::query()->ofType(PostType::Berita)->latest('published_at')->orderByDesc('id')->limit(6)
             )
             ->paginated(false)
+            ->emptyStateHeading('Belum ada berita')
+            ->emptyStateIcon(Heroicon::OutlinedNewspaper)
             ->columns([
                 TextColumn::make('title')
                     ->label('Judul')

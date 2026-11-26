@@ -10,10 +10,8 @@ use App\Models\RegistrationForm;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -93,7 +91,6 @@ class RegistrationPublishingTest extends TestCase
     {
         $this->configureGoogle();
         $this->actingAs(User::factory()->create());
-        Storage::fake('public');
         Http::preventStrayRequests();
         Http::fake([
             'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'test-access']),
@@ -104,11 +101,9 @@ class RegistrationPublishingTest extends TestCase
             'title' => 'Pendaftaran Uji',
             'form_url' => 'https://docs.google.com/forms/d/e/OtherCampaign/viewform',
             'google_form_id' => 'EditorCampaign',
-            'cover_image' => UploadedFile::fake()->createWithContent('sampul.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5e8AAAAASUVORK5CYII=')),
         ])->call('save')->assertHasFormErrors(['form_url']);
 
         $this->assertDatabaseEmpty('registration_forms');
-        $this->assertSame([], Storage::disk('public')->allFiles('forms'));
     }
 
     public function test_admin_can_replace_an_unreachable_editor_id_after_confirming_manual_closure(): void

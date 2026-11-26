@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Galleries\Pages;
 
+use App\Filament\Pages\CreateAdminRecord;
 use App\Filament\Resources\Galleries\GalleryResource;
-use Filament\Resources\Pages\CreateRecord;
 
-class CreateGallery extends CreateRecord
+class CreateGallery extends CreateAdminRecord
 {
     protected static string $resource = GalleryResource::class;
-
-    protected static bool $canCreateAnother = false;
 }

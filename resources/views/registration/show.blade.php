@@ -18,7 +18,6 @@
 @extends('layouts.app', [
     'title' => $pageTitle,
     'description' => strip_tags((string) ($form?->description ?? '')) ?: 'Formulir pendaftaran daring Gerakan Pemuda Ansor.',
-    'image' => $form?->coverUrl(800),
     'bgClass' => 'bg-linear-to-br from-[#effaf8] to-[#eef5ff]',
 ])
 

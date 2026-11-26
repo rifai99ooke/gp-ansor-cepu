@@ -42,6 +42,7 @@ class GalleryUploadSecurityTest extends TestCase
         $this->actingAs(User::factory()->create());
 
         Livewire::test(CreateGallery::class)
+            ->assertSeeHtml('form="form"')
             ->fillForm([
                 'title' => 'Dokumentasi Kegiatan',
                 'image_path' => UploadedFile::fake()->createWithContent('kegiatan.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5e8AAAAASUVORK5CYII=')),

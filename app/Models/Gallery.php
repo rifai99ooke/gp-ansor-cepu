@@ -62,6 +62,15 @@ class Gallery extends Model
      * @param  Builder<Gallery>  $query
      * @return Builder<Gallery>
      */
+    public function scopeWithPhoto(Builder $query): Builder
+    {
+        return $query->whereNotNull('image_path')->where('image_path', '!=', '');
+    }
+
+    /**
+     * @param  Builder<Gallery>  $query
+     * @return Builder<Gallery>
+     */
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
         return $this->applyLikeSearch($query, $term, ['title', 'description']);

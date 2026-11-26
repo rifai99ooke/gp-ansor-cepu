@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Bodies\Schemas;
 
+use App\Filament\Forms\Components\BasicWritingEditor;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -21,8 +21,7 @@ class BodyForm
                         TextInput::make('name')
                             ->label('Nama Badan / Lembaga')
                             ->required()
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                            ->maxLength(255),
 
                         FileUpload::make('logo')
                             ->label('Logo / Lambang')
@@ -30,14 +29,13 @@ class BodyForm
                             ->directory('bodies')
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(4096)
-                            ->helperText('Format PNG, WebP, atau JPG (maks. 4 MB).')
-                            ->columnSpanFull(),
+                            ->helperText('Format PNG, WebP, atau JPG (maks. 4 MB).'),
 
-                        RichEditor::make('description')
+                        BasicWritingEditor::make('description')
                             ->label('Deskripsi Lengkap')
                             ->columnSpanFull(),
                     ])
-                    ->columns(2)
+                    ->columns(['default' => 1, 'xl' => 2])
                     ->columnSpanFull(),
             ]);
     }

@@ -233,6 +233,10 @@
         background-color: rgba(236, 253, 245, 0.4) !important;
     }
 
+    .fi-modal > .fi-modal-window-ctn:has(> .gp-centered-modal) {
+        grid-template-rows: 1fr auto 1fr;
+    }
+
     /* 6. Buttons & Form Inputs — Identical to Public Buttons & Form Fields */
     .fi-btn-color-primary,
     .fi-ac-btn-action[data-color="primary"] {
@@ -258,8 +262,86 @@
         box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.15) !important;
     }
 
-    .fi-resource-posts .fi-fo-rich-editor .tiptap > p + p {
-        margin-top: 0;
+    .gp-writing-editor {
+        border: 1px solid var(--gp-border);
+        border-radius: 0.75rem;
+        background: #fff;
+    }
+
+    .gp-writing-editor-tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        padding: 0.375rem;
+        border-bottom: 1px solid var(--gp-border);
+        border-radius: 0.75rem 0.75rem 0 0;
+        background: #f9fafb;
+    }
+
+    .gp-writing-editor-tools button {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        inline-size: 2.25rem;
+        block-size: 2.25rem;
+        border-radius: 0.375rem;
+        cursor: pointer;
+    }
+
+    .gp-writing-editor-tools button > svg {
+        inline-size: 1.25rem;
+        block-size: 1.25rem;
+    }
+
+    .gp-writing-editor-tools button:hover {
+        background: var(--gp-emerald-soft);
+        color: var(--gp-emerald-dark);
+    }
+
+    .gp-writing-editor-tools button:focus-visible,
+    .gp-writing-editor-content:focus-visible {
+        outline: 2px solid var(--gp-emerald-dark);
+        outline-offset: -2px;
+    }
+
+    .gp-writing-editor-content {
+        min-height: 12rem;
+        padding: 0.75rem;
+        border-radius: 0 0 0.75rem 0.75rem;
+        overflow-wrap: anywhere;
+    }
+
+    .gp-writing-editor-content h2 {
+        font-size: 1.375rem;
+        font-weight: 700;
+    }
+
+    .gp-writing-editor-content h3 {
+        font-size: 1.125rem;
+        font-weight: 600;
+    }
+
+    .gp-writing-editor-content :is(ul, ol) {
+        padding-inline-start: 1.5rem;
+    }
+
+    .gp-writing-editor-content ul {
+        list-style: disc;
+    }
+
+    .gp-writing-editor-content ol {
+        list-style: decimal;
+    }
+
+    .gp-writing-editor-content blockquote {
+        border-inline-start: 3px solid var(--gp-emerald-border);
+        padding-inline-start: 0.75rem;
+    }
+
+    .gp-writing-editor-content a {
+        color: var(--gp-emerald-dark);
+        text-decoration: underline;
     }
 
     /* 7. Login Page (.fi-simple-layout) — Identical to Public Registration Card */
@@ -308,7 +390,7 @@
     }
 
     .gp-hero-body {
-        padding: 1.5rem 1.75rem;
+        padding: 1rem 1.25rem;
         display: flex;
         flex-direction: column;
         gap: 1.25rem;
@@ -325,12 +407,13 @@
     .gp-hero-info {
         display: flex;
         align-items: center;
-        gap: 1.125rem;
+        gap: 0.75rem;
+        min-width: 0;
     }
 
     .gp-hero-logo-box {
-        width: 3.5rem;
-        height: 3.5rem;
+        width: 2.75rem;
+        height: 2.75rem;
         border-radius: 0.875rem;
         background: var(--gp-icon-bg);
         display: flex;
@@ -341,8 +424,6 @@
     }
 
     .gp-hero-logo {
-        width: 2.25rem !important;
-        height: 2.25rem !important;
         object-fit: contain;
     }
 
@@ -352,35 +433,13 @@
         font-size: 1rem;
     }
 
-    .gp-hero-badge {
-        display: inline-flex;
-        align-items: center;
-        padding: 0.15rem 0.65rem;
-        border-radius: 9999px;
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        background-color: var(--gp-emerald-soft);
-        color: var(--gp-emerald-dark);
-        border: 1px solid var(--gp-emerald-border);
-        margin-bottom: 0.35rem;
-    }
-
     .gp-hero-title {
         font-size: 1.35rem;
         font-weight: 800;
         color: var(--gp-text-dark);
         line-height: 1.25;
         letter-spacing: -0.015em;
-    }
-
-    .gp-hero-subtitle {
-        margin-top: 0.25rem;
-        font-size: 13.5px;
-        color: #4b5563;
-        line-height: 1.5;
-        max-width: 40rem;
+        overflow-wrap: anywhere;
     }
 
     .gp-hero-actions {
@@ -476,7 +535,6 @@
         padding: 1.2rem 1.3rem;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
         gap: 0.85rem;
         text-decoration: none;
         position: relative;
@@ -528,10 +586,18 @@
         margin-top: 0.2rem;
     }
 
-    .gp-stat-slash {
-        font-weight: 500;
-        color: #9ca3af;
-        font-size: 1.2rem;
+    .gp-stat-counts {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 0.5rem;
+        color: #4b5563;
+        font-size: 12.5px;
+        line-height: 1.35;
+    }
+
+    .gp-stat-counts .gp-stat-value {
+        display: block;
+        margin-bottom: 0.25rem;
     }
 
     .gp-stat-desc {
@@ -690,6 +756,9 @@
                     });
 
                     if (liveRows.size > 0) {
+                        const focusedMove = document.activeElement?.closest('button[data-gallery-move]');
+                        const focusedRow = focusedMove?.closest('tr');
+                        const restoreGalleryFocus = focusedRow && el.contains(focusedRow);
                         const fragment = document.createDocumentFragment();
                         Array.from(toEl.childNodes).forEach((node) => {
                             if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'TR') {
@@ -712,6 +781,20 @@
                             fragment.appendChild(node.cloneNode(true));
                         });
                         el.replaceChildren(fragment);
+
+                        if (restoreGalleryFocus) {
+                            requestAnimationFrame(() => {
+                                if (!focusedRow.isConnected || document.activeElement !== document.body) {
+                                    return;
+                                }
+
+                                const availableMoves = Array.from(focusedRow.querySelectorAll(
+                                    'button[data-gallery-move]:not(:disabled):not([aria-disabled="true"])',
+                                ));
+                                const move = availableMoves.find(button => button.dataset.galleryMove === focusedMove.dataset.galleryMove);
+                                (move ?? availableMoves[0])?.focus();
+                            });
+                        }
                     }
                 }
 

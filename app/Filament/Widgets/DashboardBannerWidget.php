@@ -35,7 +35,7 @@ class DashboardBannerWidget extends Widget
         $draftCount = Post::query()->where('status', '!=', 'published')->count();
         $officersCount = Officer::query()->count();
         $bodiesCount = Body::query()->count();
-        $galleriesCount = Gallery::query()->count();
+        $galleriesCount = Gallery::query()->withPhoto()->count();
 
         $activeForm = RegistrationForm::query()->ordered()->first();
         $formOpen = $activeForm !== null && $activeForm->isOpen();

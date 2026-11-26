@@ -15,6 +15,7 @@ class GalleryController extends Controller
         $searchQuery = $request->searchQuery();
 
         $galleries = Gallery::query()
+            ->withPhoto()
             ->search($searchQuery)
             ->ordered()
             ->paginate(9)

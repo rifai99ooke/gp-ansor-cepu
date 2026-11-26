@@ -50,6 +50,7 @@ class HtmlSanitizationTest extends TestCase
     {
         return [
             'paragraph start' => ['<p style="text-align: start">Isi</p>', '<p style="text-align: start">Isi</p>'],
+            'editor block alignment' => ['<div style="position: fixed; text-align: center"><strike>Isi</strike></div>', '<div style="text-align: center"><strike>Isi</strike></div>'],
             'heading one center' => ['<h1 style="text-align: center">Isi</h1>', '<h1 style="text-align: center">Isi</h1>'],
             'heading two end' => ['<h2 style="text-align: end">Isi</h2>', '<h2 style="text-align: end">Isi</h2>'],
             'heading three left' => ['<h3 style="text-align: left">Isi</h3>', '<h3 style="text-align: left">Isi</h3>'],

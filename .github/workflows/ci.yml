@@ -35,11 +35,6 @@ jobs:
           npm ci
       - name: Build frontend assets
         run: npm run build
-      - name: Set up Pillow for demo fixtures
-        run: |
-          python3 -m venv "$RUNNER_TEMP/ansor-python"
-          "$RUNNER_TEMP/ansor-python/bin/python3" -m pip install Pillow==12.1.1
-          echo "$RUNNER_TEMP/ansor-python/bin" >> "$GITHUB_PATH"
       - name: Run the test suite
         run: |
           cp .env.example .env

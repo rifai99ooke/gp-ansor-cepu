@@ -6,11 +6,12 @@ namespace App\Filament\Resources\Posts\Schemas;
 
 use App\Enums\PostStatus;
 use App\Enums\PostType;
+use App\Filament\Forms\Components\BasicWritingEditor;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -32,11 +33,26 @@ class PostForm
                             ->dehydrated()
                             ->required(),
 
-                        TextInput::make('title')
-                            ->label('Judul')
-                            ->required()
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                        Group::make([
+                            TextInput::make('title')
+                                ->label('Judul')
+                                ->required()
+                                ->maxLength(255),
+
+                            Select::make('status')
+                                ->label('Status')
+                                ->options([
+                                    PostStatus::Draft->value => 'Draf',
+                                    PostStatus::Published->value => 'Terbit (Published)',
+                                ])
+                                ->default(PostStatus::Published->value)
+                                ->required(),
+
+                            Toggle::make('is_featured')
+                                ->label('Jadikan Berita Utama (Headline)')
+                                ->helperText('Ditampilkan di banner besar bagian atas beranda.')
+                                ->default(false),
+                        ]),
 
                         FileUpload::make('cover_image')
                             ->label('Gambar Sampul (16:9)')
@@ -45,36 +61,16 @@ class PostForm
                             ->image()
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(4096)
-                            ->imageEditor()
                             ->imageCropAspectRatio('16:9')
-                            ->helperText('Format JPG, PNG, atau WebP (maks. 4 MB).')
-                            ->columnSpanFull(),
+                            ->imagePreviewHeight('240')
+                            ->helperText('Format JPG, PNG, atau WebP (maks. 4 MB).'),
 
-                        RichEditor::make('content')
+                        BasicWritingEditor::make('content')
                             ->label('Isi Artikel')
                             ->required()
                             ->columnSpanFull(),
                     ])
-                    ->columns(2)
-                    ->columnSpanFull(),
-
-                Section::make('Publikasi')
-                    ->schema([
-                        Select::make('status')
-                            ->label('Status')
-                            ->options([
-                                PostStatus::Draft->value => 'Draf',
-                                PostStatus::Published->value => 'Terbit (Published)',
-                            ])
-                            ->default(PostStatus::Published->value)
-                            ->required(),
-
-                        Toggle::make('is_featured')
-                            ->label('Jadikan Berita Utama (Headline)')
-                            ->helperText('Ditampilkan di banner besar bagian atas beranda.')
-                            ->default(false),
-                    ])
-                    ->columns(2)
+                    ->columns(['default' => 1, 'xl' => 2])
                     ->columnSpanFull(),
             ]);
     }

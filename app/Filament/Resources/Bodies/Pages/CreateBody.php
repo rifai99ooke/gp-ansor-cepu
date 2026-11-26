@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Bodies\Pages;
 
+use App\Filament\Pages\CreateAdminRecord;
 use App\Filament\Resources\Bodies\BodyResource;
-use Filament\Resources\Pages\CreateRecord;
 
-class CreateBody extends CreateRecord
+class CreateBody extends CreateAdminRecord
 {
     protected static string $resource = BodyResource::class;
-
-    protected static bool $canCreateAnother = false;
 }

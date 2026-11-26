@@ -8,7 +8,6 @@ use App\Enums\RegistrationStatus;
 use App\Services\GoogleFormSchemaService;
 use App\Services\GoogleFormUrlNormalizer;
 use App\Services\HtmlSanitizerService;
-use App\Services\ImageService;
 use Database\Factories\RegistrationFormFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,7 +22,6 @@ class RegistrationForm extends Model
         'title',
         'slug',
         'description',
-        'cover_image',
         'form_url',
         'embed_url',
         'responses_url',
@@ -76,10 +74,6 @@ class RegistrationForm extends Model
                     $schemaService->forgetCache($url);
                 }
             });
-
-            if (($form->wasRecentlyCreated || $form->wasChanged('cover_image')) && filled($form->cover_image)) {
-                app(ImageService::class)->generateWebpVariants($form->cover_image);
-            }
         });
     }
 
@@ -140,15 +134,5 @@ class RegistrationForm extends Model
     public function canEmbed(): bool
     {
         return $this->isOpen() && GoogleFormUrlNormalizer::isAllowedEmbedUrl($this->embed_url);
-    }
-
-    public function coverUrl(?int $width = null): ?string
-    {
-        return ImageService::url($this->cover_image, $width);
-    }
-
-    public function coverSrcset(): ?string
-    {
-        return ImageService::srcset($this->cover_image);
     }
 }

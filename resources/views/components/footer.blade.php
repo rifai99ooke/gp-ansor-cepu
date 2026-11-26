@@ -48,12 +48,6 @@
                 <div class="w-6 h-[3px] rounded-full bg-linear-to-r from-green-500 to-cyan-500 mt-1.5 mb-4"></div>
                 <ul class="space-y-2.5">
                     <li>
-                        <a href="{{ route('page.program') }}" class="inline-flex items-center gap-2.5 text-[14px] text-gray-500 hover:text-[#16a34a] transition">
-                            <x-icon name="target" class="w-4 h-4 text-emerald-500 shrink-0" />
-                            <span>Program</span>
-                        </a>
-                    </li>
-                    <li>
                         <a href="{{ route('berita.index') }}" class="inline-flex items-center gap-2.5 text-[14px] text-gray-500 hover:text-[#16a34a] transition">
                             <x-icon name="newspaper" class="w-4 h-4 text-emerald-500 shrink-0" />
                             <span>Berita</span>
@@ -74,26 +68,15 @@
                 <div class="w-6 h-[3px] rounded-full bg-linear-to-r from-green-500 to-cyan-500 mt-1.5 mb-4"></div>
                 <ul class="space-y-2.5">
                     <li>
-                        <a
-                            href="{{ $youtubeUrl ?: '#' }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="inline-flex items-center gap-2.5 text-[14px] text-gray-500 hover:text-[#16a34a] transition"
-                        >
-                            <x-icon name="video" class="w-4 h-4 text-emerald-500 shrink-0" />
-                            <span>Video</span>
-                        </a>
-                    </li>
-                    <li>
                         <a href="{{ route('galeri.index') }}" class="inline-flex items-center gap-2.5 text-[14px] text-gray-500 hover:text-[#16a34a] transition">
                             <x-icon name="image" class="w-4 h-4 text-emerald-500 shrink-0" />
                             <span>Galeri</span>
                         </a>
                     </li>
                     <li>
-                        <a href="{{ route('page.dokumen') }}" class="inline-flex items-center gap-2.5 text-[14px] text-gray-500 hover:text-[#16a34a] transition">
-                            <x-icon name="graduation-cap" class="w-4 h-4 text-emerald-500 shrink-0" />
-                            <span>Dokumen</span>
+                        <a href="{{ route('ranting.index') }}" class="inline-flex items-center gap-2.5 text-[14px] text-gray-500 hover:text-[#16a34a] transition">
+                            <x-icon name="users" class="w-4 h-4 text-emerald-500 shrink-0" />
+                            <span>Ranting</span>
                         </a>
                     </li>
                 </ul>

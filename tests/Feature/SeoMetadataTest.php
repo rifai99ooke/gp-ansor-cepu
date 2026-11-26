@@ -18,6 +18,17 @@ class SeoMetadataTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_the_home_page_has_one_primary_heading(): void
+    {
+        $response = $this->get(route('home'))->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+
+        $this->assertSame(1.0, $xpath->evaluate('count(//main//h1)'));
+        $this->assertSame('Beranda GP Ansor', $xpath->evaluate('normalize-space(//main//h1)'));
+    }
+
     public function test_robots_advertises_the_sitemap_on_the_public_domain(): void
     {
         $this->get('https://ansor.example/robots.txt')

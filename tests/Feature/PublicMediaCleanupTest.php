@@ -44,7 +44,7 @@ class PublicMediaCleanupTest extends TestCase
         $this->assertSame($newFiles[0], $record->fresh()->getAttribute($attribute));
     }
 
-    #[DataProvider('mediaAttributes')]
+    #[DataProvider('deletableMediaAttributes')]
     public function test_deleting_a_record_removes_its_image_family(string $modelClass, string $attribute, string $directory): void
     {
         $this->fakeMedia();
@@ -222,10 +222,18 @@ class PublicMediaCleanupTest extends TestCase
             'officer' => [Officer::class, 'photo', 'officers'],
             'body' => [Body::class, 'logo', 'bodies'],
             'gallery' => [Gallery::class, 'image_path', 'galleries'],
-            'registration' => [RegistrationForm::class, 'cover_image', 'forms'],
             'ranting' => [Ranting::class, 'cover', 'rantings'],
             'member' => [RantingMember::class, 'photo', 'ranting-members'],
             'setting' => [Setting::class, 'value', 'branding'],
+        ];
+    }
+
+    /** @return array<string, array{class-string<Model>, string, string}> */
+    public static function deletableMediaAttributes(): array
+    {
+        return [
+            ...self::mediaAttributes(),
+            'registration' => [RegistrationForm::class, 'cover_image', 'forms'],
         ];
     }
 

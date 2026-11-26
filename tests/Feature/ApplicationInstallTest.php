@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\PlaceholderAssetGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -30,5 +31,20 @@ class ApplicationInstallTest extends TestCase
         } finally {
             File::deleteDirectory($public);
         }
+    }
+
+    public function test_core_assets_replace_the_previous_news_placeholder(): void
+    {
+        $disk = Storage::fake('public');
+        $disk->put('placeholders/news-default.webp', 'old placeholder');
+        $disk->put('placeholders/news-default-800w.webp', 'old responsive placeholder');
+
+        app(PlaceholderAssetGenerator::class)->generateCore();
+
+        $this->assertSame(
+            hash_file('sha256', resource_path('images/news-default.webp')),
+            hash('sha256', $disk->get('placeholders/news-default.webp')),
+        );
+        $disk->assertMissing('placeholders/news-default-800w.webp');
     }
 }

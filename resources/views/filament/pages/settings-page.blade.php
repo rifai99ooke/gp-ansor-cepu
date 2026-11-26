@@ -1,8 +1,15 @@
-<x-filament-panels::page>
+<x-filament-panels::page class="gp-settings-page">
     <style>
-        .gp-settings-form {
-            display: grid;
-            gap: 1.5rem;
+        .gp-settings-page .fi-header-actions-ctn {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.375rem;
+        }
+
+        @media (min-width: 40rem) {
+            .gp-settings-page .fi-header-actions-ctn {
+                align-items: flex-end;
+            }
         }
 
         .gp-settings-form .fi-section {
@@ -19,25 +26,8 @@
             padding-bottom: 0.75rem;
         }
 
-        .gp-settings-logo-upload,
-        .gp-settings-favicon-upload {
+        .gp-settings-logo-upload {
             max-width: 20rem;
-        }
-
-        .gp-settings-save-bar {
-            position: sticky;
-            bottom: 1rem;
-            z-index: 20;
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.75rem;
-            padding: 1rem;
-            border: 1px solid var(--gp-emerald-border);
-            border-radius: 0.75rem;
-            background: #fff;
-            box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
         }
 
         .gp-settings-save-status {
@@ -49,37 +39,9 @@
             color: #92400e;
             font-weight: 600;
         }
-
-        @media (max-width: 639px) {
-            .gp-settings-save-bar > button {
-                width: 100%;
-            }
-        }
     </style>
 
-    <form
-        wire:submit="save"
-        class="gp-settings-form"
-        x-data="{
-            get hasChanges() {
-                return JSON.stringify($wire.data) !== JSON.stringify($wire.savedData);
-            }
-        }"
-    >
+    <form id="form" wire:submit="save" class="gp-settings-form">
         {{ $this->form }}
-
-        <div class="gp-settings-save-bar">
-            <p
-                class="gp-settings-save-status"
-                role="status"
-                aria-live="polite"
-                :data-changed="hasChanges"
-                x-text="hasChanges ? 'Ada perubahan belum disimpan.' : 'Semua perubahan tersimpan.'"
-            ></p>
-
-            <x-filament::button type="submit" form="save" wire:target="save">
-                Simpan Pengaturan
-            </x-filament::button>
-        </div>
     </form>
 </x-filament-panels::page>

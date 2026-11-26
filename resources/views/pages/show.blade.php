@@ -14,7 +14,11 @@
 
         <article class="mt-10 bg-white rounded-2xl shadow-lg p-6 sm:p-10 border border-white/80">
             <div class="prose prose-slate max-w-none prose-headings:text-[#181e2b] prose-headings:font-bold prose-p:text-gray-700 prose-p:leading-relaxed prose-a:text-[#16a34a] hover:prose-a:text-[#15803d] prose-blockquote:border-l-[#16a34a] prose-blockquote:bg-[#ecfdf5]/60 prose-blockquote:py-2.5 prose-blockquote:px-5 prose-blockquote:rounded-r-xl prose-li:text-gray-700">
-                {!! $page->content !!}
+                @if (isset($emptyMessage) && blank($page->content))
+                    <p>{{ $emptyMessage }}</p>
+                @else
+                    {!! $page->content !!}
+                @endif
             </div>
         </article>
 

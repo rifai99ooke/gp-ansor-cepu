@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Posts\Pages;
 
+use App\Filament\Pages\CreateAdminRecord;
 use App\Filament\Resources\Posts\PostResource;
-use Filament\Resources\Pages\CreateRecord;
 
-class CreatePost extends CreateRecord
+class CreatePost extends CreateAdminRecord
 {
     protected static string $resource = PostResource::class;
-
-    protected static bool $canCreateAnother = false;
 }

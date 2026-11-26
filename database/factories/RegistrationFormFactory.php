@@ -23,7 +23,6 @@ class RegistrationFormFactory extends Factory
             'title' => $title,
             'slug' => Str::slug($title),
             'description' => fake()->paragraph(2),
-            'cover_image' => null,
             'form_url' => 'https://docs.google.com/forms/d/e/1FAIpQLSdSamplePlaceholderFormId1934/viewform',
             'embed_url' => 'https://docs.google.com/forms/d/e/1FAIpQLSdSamplePlaceholderFormId1934/viewform?embedded=true',
             'responses_url' => 'https://docs.google.com/spreadsheets/d/1SampleResponsesSheetId1934/edit',

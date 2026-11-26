@@ -1,33 +1,24 @@
 @php
     use App\Services\ImageService;
 
-    $siteName = setting('site_name', 'GP Ansor');
-    $siteFullName = setting('site_full_name', 'Gerakan Pemuda Ansor');
     $siteLogo = ImageService::url(setting('site_logo', 'branding/logo-ansor.svg'));
     $userName = ucwords((string) (auth()->user()?->name ?? 'Administrator'));
 @endphp
 
 <x-filament-widgets::widget>
     <div class="gp-dashboard-wrapper">
-        {{-- Hero Welcome Card (Identical to Public Card & Hero Styling) --}}
         <div class="gp-hero-card">
             <div class="gp-hero-accent"></div>
             <div class="gp-hero-body">
                 <div class="gp-hero-info">
-                    <div class="gp-hero-logo-box">
+                    <div class="gp-hero-logo-box" aria-hidden="true">
                         @if($siteLogo)
-                            <img src="{{ $siteLogo }}" alt="Logo {{ $siteName }}" width="36" height="36" class="gp-hero-logo">
+                            <img src="{{ $siteLogo }}" alt="" width="28" height="28" class="gp-hero-logo">
                         @else
                             <span class="gp-hero-logo-fallback">GP</span>
                         @endif
                     </div>
-                    <div>
-                        <span class="gp-hero-badge">Portal Administrasi Resmi</span>
-                        <h2 class="gp-hero-title">Selamat Datang, {{ $userName }}</h2>
-                        <p class="gp-hero-subtitle">
-                            Kelola berita, struktur pengurus, badan &amp; lembaga, galeri kegiatan, serta pendaftaran kader <strong>{{ $siteFullName }}</strong>.
-                        </p>
-                    </div>
+                    <h2 class="gp-hero-title">Selamat Datang, {{ $userName }}</h2>
                 </div>
 
                 <div class="gp-hero-actions">
@@ -84,9 +75,11 @@
                     <span class="gp-stat-action">Kelola &rarr;</span>
                 </div>
                 <div class="gp-stat-content">
-                    <p class="gp-stat-label">Pengurus &amp; Badan</p>
-                    <p class="gp-stat-value">{{ $officersCount }} <span class="gp-stat-slash">/</span> {{ $bodiesCount }}</p>
-                    <p class="gp-stat-desc">{{ $officersCount }} Pengurus &middot; {{ $bodiesCount }} Badan &amp; Lembaga</p>
+                    <p class="gp-stat-label">Organisasi</p>
+                    <div class="gp-stat-counts">
+                        <p><strong class="gp-stat-value">{{ $officersCount }}</strong> Pengurus</p>
+                        <p><strong class="gp-stat-value">{{ $bodiesCount }}</strong> Badan &amp; Lembaga</p>
+                    </div>
                 </div>
             </a>
 

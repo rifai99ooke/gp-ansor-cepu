@@ -8,6 +8,7 @@ use App\Filament\Resources\Galleries\Pages\CreateGallery;
 use App\Filament\Resources\Galleries\Pages\ListGalleries;
 use App\Models\Gallery;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -67,5 +68,40 @@ class GalleryOrderingTest extends TestCase
         $this->assertSame([$newPhoto->id, $firstPhoto->id, $secondPhoto->id], Gallery::query()->ordered()->pluck('id')->all());
         $this->assertSame(1, $firstPhoto->fresh()->sort_order);
         $this->assertSame(2, $secondPhoto->fresh()->sort_order);
+    }
+
+    public function test_move_actions_use_the_public_gallery_order_and_move_one_position(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $first = Gallery::factory()->create(['sort_order' => 0, 'event_date' => '2026-11-20']);
+        $second = Gallery::factory()->create(['sort_order' => 0, 'event_date' => '2026-11-19']);
+        $third = Gallery::factory()->create(['sort_order' => 1]);
+
+        $table = Livewire::test(ListGalleries::class)
+            ->assertCanSeeTableRecords([$first, $second, $third], inOrder: true)
+            ->assertActionDisabled(TestAction::make('moveUp')->table($first))
+            ->callAction(TestAction::make('moveDown')->table($first))
+            ->assertCanSeeTableRecords([$second, $first, $third], inOrder: true)
+            ->callAction(TestAction::make('moveUp')->table($third));
+
+        $table->assertCanSeeTableRecords([$second, $third, $first], inOrder: true)
+            ->assertActionDisabled(TestAction::make('moveDown')->table($first));
+        $this->get('/galeri')->assertOk()->assertViewHas(
+            'galleries', fn (LengthAwarePaginator $galleries): bool => $galleries->getCollection()->modelKeys() === [$second->id, $third->id, $first->id],
+        );
+    }
+
+    public function test_move_actions_are_disabled_when_the_gallery_list_is_filtered(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $first = Gallery::factory()->create(['title' => 'Dokumentasi Rapat', 'sort_order' => 1]);
+        $second = Gallery::factory()->create(['title' => 'Dokumentasi Kegiatan', 'sort_order' => 2]);
+        Gallery::factory()->create(['title' => 'Foto Bersama', 'sort_order' => 3]);
+
+        Livewire::test(ListGalleries::class)->searchTable('Dokumentasi')
+            ->assertActionDisabled(TestAction::make('moveDown')->table($first))
+            ->assertActionDisabled(TestAction::make('moveUp')->table($second));
     }
 }

@@ -19,17 +19,17 @@ class BrandingUploadSecurityTest extends TestCase
 {
     use RefreshDatabase;
 
-    #[DataProvider('brandingFields')]
-    public function test_rejects_svg_branding_uploads_before_public_storage(string $field, string $filename): void
+    #[DataProvider('svgFilenames')]
+    public function test_rejects_svg_site_logo_uploads_before_public_storage(string $filename): void
     {
         Storage::fake('public');
         $this->actingAs(User::factory()->create());
         Setting::clearCache();
 
         Livewire::test(SettingsPage::class)
-            ->fillForm([$field => UploadedFile::fake()->createWithContent($filename, '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.domain)"><rect width="32" height="32"/></svg>')->mimeType('image/svg+xml')])
+            ->fillForm(['site_logo' => UploadedFile::fake()->createWithContent($filename, '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.domain)"><rect width="32" height="32"/></svg>')->mimeType('image/svg+xml')])
             ->call('save')
-            ->assertHasFormErrors([$field]);
+            ->assertHasFormErrors(['site_logo']);
 
         $this->assertDatabaseCount('settings', 0);
         $this->assertSame([], Storage::disk('public')->allFiles());
@@ -53,15 +53,13 @@ class BrandingUploadSecurityTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string, string}>
+     * @return array<string, array{string}>
      */
-    public static function brandingFields(): array
+    public static function svgFilenames(): array
     {
         return [
-            'organization logo' => ['site_logo', 'logo.svg'],
-            'favicon' => ['site_favicon', 'logo.svg'],
-            'SVG disguised as a PNG logo' => ['site_logo', 'logo.png'],
-            'SVG disguised as a PNG favicon' => ['site_favicon', 'logo.png'],
+            'SVG' => ['logo.svg'],
+            'SVG disguised as a PNG' => ['logo.png'],
         ];
     }
 }

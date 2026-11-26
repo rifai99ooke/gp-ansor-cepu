@@ -23,7 +23,7 @@ class GalleryFactory extends Factory
             'title' => $title,
             'slug' => Str::slug($title).'-'.fake()->unique()->numberBetween(100, 999),
             'description' => fake()->paragraph(2),
-            'image_path' => 'posts/extraliga-santri.webp',
+            'image_path' => 'galleries/test-photo.webp',
             'event_date' => fake()->dateTimeBetween('-6 months', 'now'),
             'sort_order' => 0,
         ];

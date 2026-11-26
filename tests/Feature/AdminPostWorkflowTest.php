@@ -16,6 +16,7 @@ use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -31,6 +32,8 @@ class AdminPostWorkflowTest extends TestCase
         $this->actingAs($admin);
 
         Livewire::test(CreatePost::class)
+            ->assertSeeHtml('form="form"')
+            ->assertDontSeeHtml('x-show="isEditorOpen"')
             ->fillForm([
                 'title' => 'Kegiatan Kader Cepu',
                 'content' => '<p style="text-align: center"><strong>Berita resmi</strong></p><p></p><p></p><p>Paragraf berikutnya</p><script>alert(1)</script>',
@@ -52,6 +55,18 @@ class AdminPostWorkflowTest extends TestCase
         $this->get($post->url())->assertOk()
             ->assertSee('<p style="text-align: center"><strong>Berita resmi</strong></p><p></p><p></p><p>Paragraf berikutnya</p>', false)
             ->assertDontSee('<script>alert(1)</script>', false);
+    }
+
+    public function test_shows_an_indonesian_message_when_php_rejects_the_cover_upload(): void
+    {
+        app()->setLocale('id');
+        $this->actingAs(User::factory()->create());
+        $uploadUrl = URL::temporarySignedRoute('livewire.upload-file', now()->addMinute(), absolute: false);
+        $cover = new UploadedFile('', 'sampul.jpg', 'image/jpeg', UPLOAD_ERR_INI_SIZE, true);
+
+        $this->postJson($uploadUrl, ['files' => [$cover]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['files.0' => 'Berkas gagal diunggah. Periksa batas ukuran unggahan, lalu coba lagi.']);
     }
 
     public function test_saves_a_draft_without_publishing_it(): void
@@ -78,6 +93,7 @@ class AdminPostWorkflowTest extends TestCase
         $originalSlug = $post->slug;
 
         Livewire::test(EditPost::class, ['record' => $post->id])
+            ->assertSeeHtml('form="form"')
             ->fillForm(['title' => 'Judul Diperbarui', 'content' => '<p>Isi baru</p>', 'status' => 'published', 'is_featured' => true])
             ->call('save')
             ->assertHasNoFormErrors()
@@ -127,7 +143,7 @@ class AdminPostWorkflowTest extends TestCase
             ->assertCanSeeTableRecords([$matching])->assertCanNotSeeTableRecords([$other]);
     }
 
-    public function test_filters_article_status_and_featured_flag(): void
+    public function test_lists_articles_without_filters(): void
     {
         Storage::fake('public');
         $this->actingAs(User::factory()->create());
@@ -136,10 +152,8 @@ class AdminPostWorkflowTest extends TestCase
         $draft = Post::factory()->draft()->create(['cover_image' => null]);
 
         Livewire::test(ListPosts::class)
-            ->filterTable('status', 'draft')->assertCanSeeTableRecords([$draft])->assertCanNotSeeTableRecords([$featured, $ordinary])
-            ->removeTableFilters()
-            ->filterTable('is_featured', true)->assertCanSeeTableRecords([$featured])->assertCanNotSeeTableRecords([$ordinary, $draft])
-            ->removeTableFilters()->assertCanSeeTableRecords([$featured, $ordinary, $draft]);
+            ->assertDontSeeHtml('fi-ta-filters-dropdown')
+            ->assertCanSeeTableRecords([$featured, $ordinary, $draft]);
     }
 
     public function test_sorts_articles_by_views_and_paginates_the_list(): void

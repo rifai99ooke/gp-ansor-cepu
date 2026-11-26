@@ -8,6 +8,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -19,16 +20,16 @@ class GalleryForm
             ->components([
                 Section::make('Dokumentasi Galeri')
                     ->schema([
-                        TextInput::make('title')
-                            ->label('Judul Kegiatan / Foto')
-                            ->required()
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                        Group::make([
+                            TextInput::make('title')
+                                ->label('Judul Kegiatan / Foto')
+                                ->required()
+                                ->maxLength(255),
 
-                        DatePicker::make('event_date')
-                            ->label('Tanggal Kegiatan')
-                            ->default(now())
-                            ->columnSpanFull(),
+                            DatePicker::make('event_date')
+                                ->label('Tanggal Kegiatan')
+                                ->default(now()),
+                        ]),
 
                         FileUpload::make('image_path')
                             ->label('Foto Dokumentasi')
@@ -38,8 +39,10 @@ class GalleryForm
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(6144)
                             ->required()
-                            ->helperText('Unggah foto dokumentasi (rasio 16:9 disarankan, maks. 6 MB).')
-                            ->columnSpanFull(),
+                            ->validationMessages([
+                                'required' => 'Unggah foto dokumentasi sebelum menyimpan.',
+                            ])
+                            ->helperText('Unggah foto dokumentasi (rasio 16:9 disarankan, maks. 6 MB).'),
 
                         Textarea::make('description')
                             ->label('Keterangan / Deskripsi Singkat')
@@ -47,7 +50,7 @@ class GalleryForm
                             ->maxLength(500)
                             ->columnSpanFull(),
                     ])
-                    ->columns(2)
+                    ->columns(['default' => 1, 'xl' => 2])
                     ->columnSpanFull(),
             ]);
     }

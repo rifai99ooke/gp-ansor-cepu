@@ -7,6 +7,7 @@ namespace App\Filament\Resources\Rantings\Schemas;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -18,17 +19,17 @@ class RantingForm
             ->components([
                 Section::make('Informasi Ranting')
                     ->schema([
-                        TextInput::make('name')
-                            ->label('Nama Ranting')
-                            ->required()
-                            ->maxLength(255)
-                            ->columnSpanFull(),
+                        Group::make([
+                            TextInput::make('name')
+                                ->label('Nama Ranting')
+                                ->required()
+                                ->maxLength(255),
 
-                        TextInput::make('description')
-                            ->label('Keterangan / Lokasi')
-                            ->placeholder('Contoh: Desa Sukamaju, Kecamatan Cibadak')
-                            ->maxLength(500)
-                            ->columnSpanFull(),
+                            TextInput::make('description')
+                                ->label('Keterangan / Lokasi')
+                                ->placeholder('Contoh: Desa Sukamaju, Kecamatan Cibadak')
+                                ->maxLength(500),
+                        ]),
 
                         FileUpload::make('cover')
                             ->label('Foto Bersama (Fotbar)')
@@ -37,10 +38,9 @@ class RantingForm
                             ->image()
                             ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
                             ->maxSize(8192)
-                            ->helperText('Format JPG, PNG, atau WebP (maks. 8 MB). Foto bersama seluruh anggota ranting.')
-                            ->columnSpanFull(),
+                            ->helperText('Format JPG, PNG, atau WebP (maks. 8 MB). Foto bersama seluruh anggota ranting.'),
                     ])
-                    ->columns(2)
+                    ->columns(['default' => 1, 'xl' => 2])
                     ->columnSpanFull(),
 
                 Section::make('Daftar Anggota')

@@ -6,6 +6,8 @@
 
 @section('content')
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 w-full">
+        <h1 class="sr-only">Beranda {{ setting('site_name', 'GP Ansor') }}</h1>
+
         {{-- Hero Carousel (440px desktop, 260px mobile) --}}
         <x-hero-carousel :slides="$heroSlides" heightClass="h-[260px] sm:h-[440px]" />
 

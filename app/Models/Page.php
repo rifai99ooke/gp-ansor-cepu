@@ -14,6 +14,10 @@ class Page extends Model
     /** @use HasFactory<PageFactory> */
     use HasFactory, HasUniqueSlug;
 
+    public const string VISION_MISSION_SLUG = 'visi-misi';
+
+    public const string VISION_MISSION_TITLE = 'Visi & Misi';
+
     protected $fillable = [
         'slug',
         'title',
@@ -30,5 +34,13 @@ class Page extends Model
                 $page->content = app(HtmlSanitizerService::class)->sanitize($page->content);
             }
         });
+    }
+
+    public static function findOrNewVisionMission(): self
+    {
+        return static::query()->firstOrNew(
+            ['slug' => self::VISION_MISSION_SLUG],
+            ['title' => self::VISION_MISSION_TITLE, 'content' => ''],
+        );
     }
 }

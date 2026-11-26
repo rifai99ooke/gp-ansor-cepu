@@ -28,17 +28,17 @@ Set `ADMIN_PASSWORD` in `.env` to a unique password with at least 12 characters,
 
 ```bash
 php artisan app:install --no-interaction && npm install && npm run build
-PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$PWD/config" php artisan serve --no-reload
+php artisan serve --no-reload
 ```
 
-`app:install` creates an application key when needed, initializes the database, creates the first admin and core pages, prepares the bundled branding and news placeholder, and links public storage. To generate demo records and images, install Python 3 with Pillow and run `php artisan db:seed --class=DemoSeeder --no-interaction`. Configure a real Google Form in the admin panel to open registration.
+`app:install` creates an application key when needed, initializes the database, creates the first admin and empty core pages, prepares the bundled branding and news placeholder, and links public storage. Add content and configure a registration form in the admin panel.
 
 Then visit:
 
 - **Public Website**: [http://localhost:8000](http://localhost:8000)
 - **Admin Panel**: [http://localhost:8000/admin](http://localhost:8000/admin)
 
-The local server command loads `config/uploads.ini` in addition to PHP's normal configuration. For production, apply those limits to the PHP runtime serving HTTP and allow a request body of at least 16 MiB in the web server or reverse proxy (for Nginx, `client_max_body_size 16m`). Filament applies the limits shown in each field, including 6 MB for gallery photos and 8 MB for ranting cover photos.
+`php artisan serve` loads `config/uploads.ini` in addition to PHP's normal configuration. This also applies when starting the server through `composer dev`. For production, apply those limits to the PHP runtime serving HTTP and allow a request body of at least 16 MiB in the web server or reverse proxy (for Nginx, `client_max_body_size 16m`). Filament applies the limits shown in each field, including 4 MB for news covers, 6 MB for gallery photos, and 8 MB for ranting cover photos.
 
 ### Initial Admin Credentials
 
@@ -88,7 +88,7 @@ Key environment variables in `.env`:
 - **`/berita/{slug}`**:
   - Breadcrumb, H1 title, author, long Indonesian date, estimated reading time, view counter (incremented once per session), 16:9 cover image, sanitized `prose` article body, social share buttons (WhatsApp, Facebook, X, Copy Link), and 3 related posts.
 - **`/profil/visi-misi`, `/program`, `/dokumen`**:
-  - Static pages managed from the `pages` table in the admin panel.
+  - Public pages rendered from the `pages` table.
 - **`/profil/struktur-organisasi` & `/profil/struktur-organisasi/{slug}`**:
   - Officer directory with instant client-side Alpine.js filtering and server-side `?q=` fallback by name or position, plus individual officer profile pages.
 - **`/badan-lembaga` & `/badan-lembaga/{slug}`**:
@@ -111,11 +111,10 @@ Log in at `/admin/login` using your `username` and `password`:
 1. **Berita (`PostResource`)**: Create and edit news articles (`berita`), upload cover images (automatically generating `480w`, `800w`, and `1280w` WebP variants), toggle `is_featured` for the hero carousel, and manage publication status (`draft` / `published`).
 2. **Struktur Organisasi (`OfficerResource`)**: Manage officers, photos, positions, bios, and drag-and-drop display order (`sort_order`).
 3. **Badan & Lembaga (`BodyResource`)**: Manage organizational bodies, emblems/logos, descriptions, and drag-and-drop display order.
-4. **Halaman (`PageResource`)**: Edit static pages (`visi-misi`, `program`, `dokumen`). Core pages are protected from accidental creation or deletion.
-5. **Galeri (`GalleryResource`)**: Manage documentation photos, event dates, descriptions, and drag-and-drop display order.
-6. **Pendaftaran (`RegistrationPage`)**: Configure the active Google Form registration campaign, cover image, description/instructions, open/close schedule (`opens_at`, `closes_at`), and Google Sheets responses shortcut link.
-7. **Pengguna (`UserResource`)**: Manage administrator accounts (with self-deletion and last-admin deletion protection).
-8. **Pengaturan (`SettingsPage`)**: Manage site name, full name, tagline, logo, favicon, address, Google Maps embed URL, phone numbers, email, social media handles/URLs, and footer copyright text. Saving settings immediately clears the settings cache.
+4. **Galeri (`GalleryResource`)**: Manage documentation photos, event dates, descriptions, and drag-and-drop display order.
+5. **Pendaftaran (`RegistrationPage`)**: Configure the active Google Form registration campaign, description/instructions, open/close schedule (`opens_at`, `closes_at`), and Google Sheets responses shortcut link.
+6. **Pengguna (`UserResource`)**: Manage administrator accounts (with self-deletion and last-admin deletion protection).
+7. **Pengaturan (`SettingsPage`)**: Manage site name, full name, tagline, logo, address, Google Maps embed URL, phone numbers, email, and social media handles/URLs. The favicon uses the organization logo. Saving settings immediately clears the settings cache.
 
 ---
 
@@ -201,5 +200,5 @@ The test suite verifies:
 
 ## Assumptions & Design Notes
 
-- **Placeholder Assets**: `App\Services\PlaceholderAssetGenerator` prepares the core logo and bundled news placeholder during normal seeding. Development-only emblems and responsive WebP illustrations are generated by `DemoSeeder`.
+- **Placeholder Assets**: `App\Services\PlaceholderAssetGenerator` prepares the core logo and bundled news placeholder during normal seeding.
 - **Image Processing**: `App\Services\ImageService` generates `480w`, `800w`, and `1280w` WebP variants using PHP's `gd` extension when available, with an automatic fallback to Python 3 Pillow (`PIL`) on environments without `ext-gd`. Existing up-to-date variants are skipped automatically for fast seeding and test execution.

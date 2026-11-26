@@ -6,16 +6,19 @@ namespace App\Filament\Pages;
 
 use App\Models\Setting;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\FontWeight;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +64,16 @@ class SettingsPage extends Page
         $this->savedData = $this->data;
     }
 
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('save')
+                ->label('Simpan Pengaturan')
+                ->submit('save')
+                ->formId('form'),
+        ];
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -86,11 +99,8 @@ class SettingsPage extends Page
                                         Textarea::make('site_tagline')
                                             ->label('Deskripsi Singkat Organisasi')
                                             ->rows(2)
-                                            ->maxLength(300)
-                                            ->helperText('Digunakan sebagai deskripsi profil di footer website, pratinjau media sosial, dan mesin pencari (SEO).')
-                                            ->columnSpanFull(),
-                                    ])
-                                    ->columns(2),
+                                            ->maxLength(300),
+                                    ]),
 
                                 Section::make('Logo & Ikon')
                                     ->contained(false)
@@ -104,60 +114,17 @@ class SettingsPage extends Page
                                             ->imagePreviewHeight('160')
                                             ->extraAttributes(['class' => 'gp-settings-logo-upload'])
                                             ->helperText('Format PNG, WebP, atau JPG (maks. 4 MB).'),
-
-                                        FileUpload::make('site_favicon')
-                                            ->label('Ikon Situs (Favicon)')
-                                            ->disk('public')
-                                            ->directory('branding')
-                                            ->acceptedFileTypes(['image/png', 'image/webp', 'image/x-icon'])
-                                            ->maxSize(2048)
-                                            ->imagePreviewHeight('32')
-                                            ->extraAttributes(['class' => 'gp-settings-favicon-upload'])
-                                            ->helperText('Ditampilkan di tab browser. Pratinjau setinggi 32 px. Format PNG, ICO, atau WebP (maks. 2 MB).'),
-                                    ])
-                                    ->columns(2),
-
-                                Section::make('Footer')
-                                    ->contained(false)
-                                    ->schema([
-                                        TextInput::make('footer_copyright')
-                                            ->label('Teks Hak Cipta')
-                                            ->placeholder('GP Ansor. All rights reserved.')
-                                            ->helperText('Simbol © dan tahun berjalan ditambahkan otomatis. Cukup isi nama organisasi dan keterangan hak cipta.')
-                                            ->maxLength(200)
-                                            ->columnSpanFull(),
                                     ]),
                             ])
-                            ->columns(1),
+                            ->columns(['default' => 1, 'xl' => 2]),
 
                         Tab::make('Kontak')
                             ->schema([
                                 Textarea::make('contact_address')
                                     ->label('Alamat Sekretariat')
-                                    ->rows(3)
+                                    ->rows(2)
                                     ->required()
-                                    ->columnSpanFull(),
-
-                                TextInput::make('address_locality')
-                                    ->label('Kota / Kabupaten')
-                                    ->required()
-                                    ->maxLength(100),
-
-                                TextInput::make('address_region')
-                                    ->label('Provinsi')
-                                    ->required()
-                                    ->maxLength(100),
-
-                                TextInput::make('address_postal_code')
-                                    ->label('Kode Pos')
-                                    ->required()
-                                    ->inputMode('numeric')
-                                    ->rules(['regex:/^[0-9]{5}$/'])
-                                    ->validationMessages([
-                                        'required' => 'Kode pos wajib diisi.',
-                                        'regex' => 'Kode pos harus terdiri dari 5 digit angka.',
-                                    ])
-                                    ->helperText('Isi 5 digit kode pos. Kota, provinsi, dan kode pos juga digunakan dalam data alamat untuk mesin pencari.'),
+                                    ->columnSpan(['xl' => 3]),
 
                                 Textarea::make('map_embed_url')
                                     ->label('Peta Lokasi Google Maps')
@@ -174,97 +141,90 @@ class SettingsPage extends Page
                                             }
                                         },
                                     ])
-                                    ->columnSpanFull(),
+                                    ->columnSpan(['xl' => 3]),
+
+                                TextInput::make('address_locality')
+                                    ->label('Kota / Kabupaten')
+                                    ->required()
+                                    ->maxLength(100)
+                                    ->columnSpan(['xl' => 2]),
+
+                                TextInput::make('address_region')
+                                    ->label('Provinsi')
+                                    ->required()
+                                    ->maxLength(100)
+                                    ->columnSpan(['xl' => 2]),
+
+                                TextInput::make('address_postal_code')
+                                    ->label('Kode Pos')
+                                    ->required()
+                                    ->inputMode('numeric')
+                                    ->rules(['regex:/^[0-9]{5}$/'])
+                                    ->validationMessages([
+                                        'required' => 'Kode pos wajib diisi.',
+                                        'regex' => 'Kode pos harus terdiri dari 5 digit angka.',
+                                    ])
+                                    ->columnSpan(['xl' => 2]),
 
                                 TextInput::make('contact_phone_1')
                                     ->label('Nomor Telepon 1')
-                                    ->maxLength(50),
+                                    ->maxLength(50)
+                                    ->columnSpan(['xl' => 2]),
 
                                 TextInput::make('contact_phone_2')
                                     ->label('Nomor Telepon 2')
-                                    ->maxLength(50),
+                                    ->maxLength(50)
+                                    ->columnSpan(['xl' => 2]),
 
                                 TextInput::make('contact_email')
                                     ->label('Alamat Email Resmi')
                                     ->email()
                                     ->maxLength(150)
-                                    ->columnSpanFull(),
+                                    ->columnSpan(['xl' => 2]),
                             ])
-                            ->columns(2),
+                            ->columns(['default' => 1, 'xl' => 6]),
 
                         Tab::make('Media Sosial')
                             ->schema([
-                                Fieldset::make('TikTok')
-                                    ->schema([
-                                        TextInput::make('social_tiktok_handle')
-                                            ->label('Nama Akun / Username TikTok')
-                                            ->placeholder('@gpansor1934')
-                                            ->helperText('Nama akun yang ditampilkan di website (misal: @gpansor1934)')
-                                            ->maxLength(100),
-
-                                        TextInput::make('social_tiktok_url')
-                                            ->label('Tautan Link Profil TikTok')
-                                            ->placeholder('https://www.tiktok.com/@gpansor1934')
-                                            ->helperText('URL lengkap yang dituju saat ikon TikTok diklik')
-                                            ->url()
-                                            ->maxLength(255),
-                                    ])
-                                    ->columns(2),
-
-                                Fieldset::make('Facebook')
-                                    ->schema([
-                                        TextInput::make('social_facebook_handle')
-                                            ->label('Nama Halaman / Akun Facebook')
-                                            ->placeholder('gerakanpemudaansor')
-                                            ->helperText('Nama akun atau halaman yang ditampilkan di website')
-                                            ->maxLength(100),
-
-                                        TextInput::make('social_facebook_url')
-                                            ->label('Tautan Link Halaman Facebook')
-                                            ->placeholder('https://www.facebook.com/gerakanpemudaansor')
-                                            ->helperText('URL lengkap yang dituju saat ikon Facebook diklik')
-                                            ->url()
-                                            ->maxLength(255),
-                                    ])
-                                    ->columns(2),
-
-                                Fieldset::make('Instagram')
-                                    ->schema([
-                                        TextInput::make('social_instagram_handle')
-                                            ->label('Username Instagram')
-                                            ->placeholder('gp.ansor')
-                                            ->helperText('Nama akun yang ditampilkan di website (misal: gp.ansor)')
-                                            ->maxLength(100),
-
-                                        TextInput::make('social_instagram_url')
-                                            ->label('Tautan Link Profil Instagram')
-                                            ->placeholder('https://www.instagram.com/gp.ansor')
-                                            ->helperText('URL lengkap yang dituju saat ikon Instagram diklik')
-                                            ->url()
-                                            ->maxLength(255),
-                                    ])
-                                    ->columns(2),
-
-                                Fieldset::make('YouTube')
-                                    ->schema([
-                                        TextInput::make('social_youtube_handle')
-                                            ->label('Nama Channel / Handle YouTube')
-                                            ->placeholder('@GerakanPemudaAnsor')
-                                            ->helperText('Nama channel yang ditampilkan di website')
-                                            ->maxLength(100),
-
-                                        TextInput::make('social_youtube_url')
-                                            ->label('Tautan Link Channel YouTube')
-                                            ->placeholder('https://www.youtube.com/@GerakanPemudaAnsor')
-                                            ->helperText('URL lengkap yang dituju saat ikon YouTube diklik')
-                                            ->url()
-                                            ->maxLength(255),
-                                    ])
-                                    ->columns(2),
+                                $this->socialProfileFields('tiktok', 'TikTok'),
+                                $this->socialProfileFields('facebook', 'Facebook'),
+                                $this->socialProfileFields('instagram', 'Instagram'),
+                                $this->socialProfileFields('youtube', 'YouTube'),
                             ]),
                     ])
                     ->columnSpanFull(),
             ]);
+    }
+
+    private function socialProfileFields(string $platformKey, string $platformName): Group
+    {
+        $handleKey = "social_{$platformKey}_handle";
+        $urlKey = "social_{$platformKey}_url";
+        $defaults = Setting::defaults();
+
+        return Group::make([
+            Text::make($platformName)
+                ->weight(FontWeight::SemiBold)
+                ->extraAttributes(['aria-hidden' => 'true']),
+
+            TextInput::make($handleKey)
+                ->label('Nama akun')
+                ->placeholder($defaults[$handleKey])
+                ->extraInputAttributes(['aria-label' => "Nama akun {$platformName}"])
+                ->maxLength(100)
+                ->columnSpan(['xl' => 2]),
+
+            TextInput::make($urlKey)
+                ->label('Tautan profil')
+                ->placeholder($defaults[$urlKey])
+                ->extraInputAttributes(['aria-label' => "Tautan profil {$platformName}"])
+                ->url()
+                ->maxLength(255)
+                ->columnSpan(['xl' => 3]),
+        ])
+            ->extraAttributes(['role' => 'group', 'aria-label' => $platformName])
+            ->dense()
+            ->columns(['default' => 1, 'xl' => 6]);
     }
 
     public function save(): void
@@ -300,5 +260,9 @@ class SettingsPage extends Page
             ->title('Pengaturan situs berhasil disimpan.')
             ->success()
             ->send();
+
+        if (in_array('site_logo', $changed, true)) {
+            $this->redirect(static::getUrl());
+        }
     }
 }

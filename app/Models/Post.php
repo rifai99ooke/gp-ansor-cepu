@@ -126,30 +126,17 @@ class Post extends Model
     }
 
     /**
-     * Fetch featured hero carousel slides for Berita, falling back to latest published Berita when none are featured.
+     * Fetch published, featured articles for the hero carousel.
      *
      * @return Collection<int, Post>
      */
     public static function heroSlides(int $limit = 10): Collection
     {
-        $slides = static::query()
-            ->published()
-            ->ofType(PostType::Berita)
-            ->forCard()
-            ->where('is_featured', true)
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
-
-        if ($slides->isNotEmpty()) {
-            return $slides;
-        }
-
         return static::query()
             ->published()
             ->ofType(PostType::Berita)
             ->forCard()
+            ->where('is_featured', true)
             ->orderByDesc('published_at')
             ->orderByDesc('id')
             ->limit($limit)

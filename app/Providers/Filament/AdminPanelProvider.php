@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\Login;
+use App\Filament\Pages\SettingsPage;
 use App\Filament\Widgets\DashboardBannerWidget;
 use App\Filament\Widgets\LatestPostsWidget;
-use App\Services\ImageService;
+use App\Models\Setting;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -39,7 +40,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName(fn (): string => (string) setting('site_name', 'GP Ansor').' Admin')
             ->brandLogo(fn (): View => view('filament.brand'))
             ->brandLogoHeight('2.25rem')
-            ->favicon(fn (): ?string => ImageService::url(setting('site_favicon', 'branding/logo-ansor.svg')))
+            ->favicon(fn (): ?string => Setting::faviconUrl())
             ->colors([
                 'primary' => Color::hex('#16a34a'),
             ])
@@ -50,6 +51,11 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::USER_MENU_BEFORE,
                 fn (): View => view('filament.topbar-actions'),
+            )
+            ->renderHook(
+                PanelsRenderHook::PAGE_HEADER_ACTIONS_AFTER,
+                fn (): View => view('filament.pages.settings-save-status'),
+                scopes: SettingsPage::class,
             )
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

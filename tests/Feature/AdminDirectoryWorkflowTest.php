@@ -87,10 +87,12 @@ class AdminDirectoryWorkflowTest extends TestCase
     public function test_rejects_missing_required_directory_fields(array $resource): void
     {
         Storage::fake('public');
+        app()->setLocale('id');
         $this->actingAs(User::factory()->create());
 
         Livewire::test($resource['create'])->fillForm(array_fill_keys($resource['required'], null))
-            ->call('create')->assertHasFormErrors(array_fill_keys($resource['required'], 'required'));
+            ->call('create')->assertHasFormErrors(array_fill_keys($resource['required'], 'required'))
+            ->assertSee('wajib diisi.');
 
         $this->assertDatabaseCount((new $resource['model'])->getTable(), 0);
         $this->assertSame([], Storage::disk('public')->allFiles());
@@ -144,6 +146,50 @@ class AdminDirectoryWorkflowTest extends TestCase
 
         Livewire::test(ListGalleries::class)->searchTable('PKD')
             ->assertCanSeeTableRecords([$matching])->assertCanNotSeeTableRecords([$other]);
+    }
+
+    public function test_requires_a_photo_when_creating_a_gallery(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+
+        Livewire::test(CreateGallery::class)->fillForm(['title' => 'Dokumentasi Kegiatan'])
+            ->call('create')->assertHasFormErrors(['image_path' => 'required'])
+            ->assertSee('Unggah foto dokumentasi sebelum menyimpan.');
+
+        $this->assertDatabaseCount('galleries', 0);
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_rejects_removing_a_gallery_photo_without_a_replacement(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $oldPath = 'galleries/old.png';
+        Storage::disk('public')->put($oldPath, base64_decode(self::PNG));
+        $gallery = Gallery::factory()->create(['image_path' => $oldPath]);
+
+        Livewire::test(EditGallery::class, ['record' => $gallery->id])->set('data.image_path', [])
+            ->call('save')->assertHasFormErrors(['image_path' => 'required']);
+
+        $this->assertSame($oldPath, $gallery->fresh()->image_path);
+        Storage::disk('public')->assertExists($oldPath);
+    }
+
+    public function test_existing_gallery_appears_in_public_after_a_photo_is_added(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $gallery = Gallery::factory()->create(['title' => 'Dokumentasi Kegiatan', 'image_path' => null]);
+
+        $this->get('/admin/galleries')->assertOk()->assertSee($gallery->title);
+        $this->get('/galeri')->assertOk()->assertDontSee($gallery->title);
+
+        Livewire::test(EditGallery::class, ['record' => $gallery->id])->fillForm([
+            'image_path' => UploadedFile::fake()->createWithContent('foto.png', base64_decode(self::PNG)),
+        ])->call('save')->assertHasNoFormErrors();
+
+        $this->get('/galeri')->assertOk()->assertSee($gallery->title);
     }
 
     /**

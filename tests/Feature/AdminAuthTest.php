@@ -10,15 +10,13 @@ use App\Filament\Resources\Bodies\Pages\CreateBody;
 use App\Filament\Resources\Galleries\Pages\CreateGallery;
 use App\Filament\Resources\Officers\Pages\CreateOfficer;
 use App\Filament\Resources\Posts\Pages\CreatePost;
-use App\Filament\Resources\Posts\Schemas\PostForm;
 use App\Filament\Resources\Users\Pages\CreateUser;
+use App\Models\Gallery;
 use App\Models\Post;
 use App\Models\Setting;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Filament\Actions\CreateAction;
-use Filament\Forms\Components\RichEditor;
-use Filament\Schemas\Schema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -34,7 +32,7 @@ class AdminAuthTest extends TestCase
             '/admin/officers',
             '/admin/bodies',
             '/admin/galleries',
-            '/admin/pages',
+            '/admin/visi-misi',
             '/admin/pendaftaran',
             '/admin/users',
             '/admin/pengaturan',
@@ -59,7 +57,7 @@ class AdminAuthTest extends TestCase
             '/admin/officers',
             '/admin/bodies',
             '/admin/galleries',
-            '/admin/pages',
+            '/admin/visi-misi',
             '/admin/pendaftaran',
             '/admin/users',
             '/admin/pengaturan',
@@ -69,6 +67,24 @@ class AdminAuthTest extends TestCase
             $this->actingAs($admin)
                 ->get($uri)
                 ->assertStatus(200, "Failed asserting that authenticated admin can GET {$uri}.");
+        }
+    }
+
+    public function test_primary_actions_submit_admin_forms_from_the_header(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $gallery = Gallery::factory()->create();
+
+        $paths = [
+            '/admin/officers/create',
+            "/admin/galleries/{$gallery->getKey()}/edit",
+            '/admin/pendaftaran',
+            '/admin/pengaturan',
+        ];
+
+        foreach ($paths as $path) {
+            $response = $this->get($path)->assertStatus(200, $path);
+            $this->assertStringContainsString('form="form"', $response->getContent(), $path);
         }
     }
 
@@ -146,14 +162,14 @@ class AdminAuthTest extends TestCase
         $this->assertFalse(CreateAction::make()->canCreateAnother());
     }
 
-    public function test_code_block_toolbar_button_is_disabled_on_rich_editor(): void
+    public function test_admin_uses_the_basic_writing_editor(): void
     {
-        $post = new CreatePost;
-        $schema = PostForm::configure(Schema::make($post));
-        $editor = $schema->getComponent(fn ($c) => $c instanceof RichEditor);
+        $this->actingAs(User::factory()->create());
 
-        $this->assertNotNull($editor);
-        $flatToolbar = array_merge(...$editor->getToolbarButtons());
-        $this->assertNotContains('codeBlock', $flatToolbar);
+        $this->get('/admin/posts/create')->assertOk()
+            ->assertSee('data-basic-writing-editor', false)
+            ->assertSee('Tebal')
+            ->assertSee('Daftar nomor')
+            ->assertDontSee('data-rich-editor-toolbar', false);
     }
 }

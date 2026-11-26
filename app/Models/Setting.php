@@ -32,7 +32,7 @@ class Setting extends Model
     protected static function booted(): void
     {
         static::saved(function (Setting $setting): void {
-            if (in_array($setting->key, ['site_logo', 'site_favicon'], true) && filled($setting->value)) {
+            if ($setting->key === 'site_logo' && filled($setting->value)) {
                 app(ImageService::class)->generateWebpVariants((string) $setting->value);
             }
 
@@ -62,7 +62,6 @@ class Setting extends Model
             'site_full_name' => 'Gerakan Pemuda Ansor',
             'site_tagline' => 'Membentuk generasi muda yang berakhlak mulia, nasionalis, dan siap menghadapi tantangan masa depan.',
             'site_logo' => 'branding/logo-ansor.svg',
-            'site_favicon' => 'branding/logo-ansor.svg',
             'contact_address' => 'Jl. Kramat Raya No.65 1, RT.1/RW.8, Kramat, Kec. Senen, Kota Jakarta Pusat, Daerah Khusus Ibukota Jakarta 10450',
             'map_embed_url' => 'https://maps.google.com/maps?q=GERAKAN%20PEMUDA%20ANSOR%20Jl.%20Kramat%20Raya%20No.65%20Jakarta%20Pusat&t=k&z=16&ie=UTF8&iwloc=&output=embed',
             'contact_phone_1' => '08111021934',
@@ -81,6 +80,12 @@ class Setting extends Model
             'address_region' => 'DKI Jakarta',
             'address_postal_code' => '10450',
         ];
+    }
+
+    public static function faviconUrl(): ?string
+    {
+        return ImageService::url(static::getValue('site_logo'), 480)
+            ?? ImageService::url(static::defaults()['site_logo']);
     }
 
     /**

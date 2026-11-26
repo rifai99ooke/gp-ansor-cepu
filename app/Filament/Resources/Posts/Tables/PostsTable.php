@@ -12,8 +12,6 @@ use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 
 class PostsTable
@@ -54,17 +52,6 @@ class PostsTable
                     ->label('Tanggal Terbit')
                     ->dateTime('d M Y H:i')
                     ->sortable(),
-            ])
-            ->filters([
-                SelectFilter::make('status')
-                    ->label('Status')
-                    ->options([
-                        PostStatus::Published->value => 'Terbit',
-                        PostStatus::Draft->value => 'Draf',
-                    ]),
-
-                TernaryFilter::make('is_featured')
-                    ->label('Berita Utama'),
             ])
             ->recordActions([
                 EditAction::make(),

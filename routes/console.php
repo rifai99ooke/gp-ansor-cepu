@@ -3,9 +3,22 @@
 use App\Services\GoogleFormPublishingService;
 use App\Services\PlaceholderAssetGenerator;
 use App\Services\RegistrationSubmissionAttempts;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schedule;
+
+Event::listen(function (CommandStarting $event): void {
+    if ($event->command !== 'serve') {
+        return;
+    }
+
+    $scanDirectories = explode(PATH_SEPARATOR, (string) ($_ENV['PHP_INI_SCAN_DIR'] ?? getenv('PHP_INI_SCAN_DIR')));
+    $_ENV['PHP_INI_SCAN_DIR'] = implode(PATH_SEPARATOR, array_unique([...$scanDirectories, config_path()]));
+    ServeCommand::$passthroughVariables = array_unique([...ServeCommand::$passthroughVariables, 'PHP_INI_SCAN_DIR']);
+});
 
 Schedule::call(fn () => app(RegistrationSubmissionAttempts::class)->prune())
     ->name('registration-submission-prune')

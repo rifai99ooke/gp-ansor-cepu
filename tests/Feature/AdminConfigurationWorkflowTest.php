@@ -6,15 +6,14 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\RegistrationPage;
 use App\Filament\Pages\SettingsPage;
-use App\Filament\Resources\Pages\Pages\EditPage;
-use App\Filament\Resources\Pages\Pages\ListPages;
+use App\Filament\Pages\VisionMissionPage;
 use App\Models\Page;
 use App\Models\RegistrationForm;
 use App\Models\Setting;
 use App\Models\User;
-use Filament\Actions\DeleteAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -24,40 +23,60 @@ class AdminConfigurationWorkflowTest extends TestCase
     use RefreshDatabase;
 
     #[DataProvider('staticPages')]
-    public function test_edits_static_content_without_changing_its_public_url(string $slug, string $path): void
+    public function test_static_pages_are_served_without_the_generic_admin_edit_route(string $slug, string $path): void
+    {
+        $page = Page::factory()->create([
+            'slug' => $slug,
+            'title' => 'Halaman Organisasi',
+            'subtitle' => 'Informasi organisasi',
+            'content' => '<p style="text-align: center">Konten organisasi</p><script>alert(1)</script>',
+        ]);
+
+        $this->get($path)->assertOk()->assertSee('Halaman Organisasi')->assertSee('Informasi organisasi')
+            ->assertSeeHtml('<p style="text-align: center">Konten organisasi</p>')->assertDontSeeHtml('<script>alert(1)</script>');
+
+        $this->actingAs(User::factory()->create())->get("/admin/pages/{$page->getKey()}/edit")->assertNotFound();
+    }
+
+    public function test_the_admin_panel_has_no_static_pages_menu_or_list(): void
     {
         $this->actingAs(User::factory()->create());
-        $page = Page::factory()->create(['slug' => $slug]);
+        $this->get('/admin')->assertOk()->assertDontSee('/admin/pages', false);
+        $this->get('/admin/pages')->assertNotFound();
+    }
 
-        Livewire::test(EditPage::class, ['record' => $page->id])
-            ->fillForm(['title' => 'Halaman Diperbarui', 'subtitle' => 'Subjudul baru', 'content' => '<p style="text-align: center">Konten baru</p><script>alert(1)</script>'])
+    public function test_admin_publishes_vision_and_mission_when_the_page_has_no_record(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $content = '<h2>Visi</h2><p>Membangun kader mandiri.</p><h2>Misi</h2><ul><li>Mendampingi masyarakat.</li></ul>';
+
+        Livewire::test(VisionMissionPage::class)
+            ->assertFormSet(['title' => 'Visi & Misi', 'content' => ''])
+            ->assertActionHasUrl('view_public', route('profil.visi-misi'))
+            ->fillForm(['content' => $content])
             ->call('save')->assertHasNoFormErrors()->assertNotified();
 
-        $this->assertSame($slug, $page->fresh()->slug);
-        $this->get($path)->assertOk()->assertSee('Halaman Diperbarui')->assertSee('Subjudul baru')
-            ->assertSee('<p style="text-align: center">Konten baru</p>', false)->assertDontSee('<script>alert(1)</script>', false);
+        $this->assertDatabaseHas('pages', ['slug' => 'visi-misi', 'content' => $content]);
+        $this->get(route('profil.visi-misi'))->assertOk()->assertSeeHtml($content);
     }
 
-    public function test_lists_only_supported_static_pages_and_prevents_their_deletion(): void
+    public function test_admin_updates_the_existing_vision_and_mission_page(): void
     {
         $this->actingAs(User::factory()->create());
-        $supported = Page::factory()->create(['slug' => 'program']);
-        $unsupported = Page::factory()->create(['slug' => 'custom-page']);
+        $visionMission = Page::factory()->create(['slug' => 'visi-misi', 'content' => '<p>Isi sebelumnya.</p>']);
+        $program = Page::factory()->create(['slug' => 'program']);
 
-        Livewire::test(ListPages::class)->assertCanSeeTableRecords([$supported])->assertCanNotSeeTableRecords([$unsupported]);
-        Livewire::test(EditPage::class, ['record' => $supported->id])->assertActionDoesNotExist(DeleteAction::class);
-        $this->get('/admin/pages/'.$unsupported->id.'/edit')->assertNotFound();
-    }
+        Livewire::test(VisionMissionPage::class)
+            ->assertFormSet(['title' => $visionMission->title, 'subtitle' => $visionMission->subtitle, 'content' => $visionMission->content])
+            ->fillForm(['title' => 'Visi dan Misi Organisasi', 'subtitle' => 'Pedoman organisasi', 'content' => '<p>Isi terbaru.</p><script>removed</script>'])
+            ->call('save')->assertHasNoFormErrors();
 
-    public function test_rejects_empty_static_page_content_without_overwriting_it(): void
-    {
-        $this->actingAs(User::factory()->create());
-        $page = Page::factory()->create(['slug' => 'program', 'content' => '<p>Konten asli</p>']);
-
-        Livewire::test(EditPage::class, ['record' => $page->id])->fillForm(['title' => '', 'content' => ''])
-            ->call('save')->assertHasFormErrors(['title' => 'required', 'content']);
-
-        $this->assertSame('<p>Konten asli</p>', $page->fresh()->content);
+        $this->assertDatabaseCount('pages', 2);
+        $this->assertDatabaseHas('pages', ['id' => $visionMission->id, 'slug' => 'visi-misi', 'content' => '<p>Isi terbaru.</p>']);
+        $this->assertModelExists($program);
+        $this->assertSame($program->content, $program->fresh()->content);
+        $this->get(route('profil.visi-misi'))->assertOk()->assertSee('Visi dan Misi Organisasi')
+            ->assertSee('Pedoman organisasi')->assertSeeHtml('<p>Isi terbaru.</p>')->assertDontSeeHtml('<script>removed</script>');
     }
 
     public function test_creates_registration_configuration_from_pasted_iframe_markup(): void
@@ -91,20 +110,40 @@ class AdminConfigurationWorkflowTest extends TestCase
         $record = RegistrationForm::factory()->create();
         $opensAt = now()->addDay()->startOfMinute();
         $closesAt = now()->addDays(3)->startOfMinute();
-        $page = Livewire::test(RegistrationPage::class);
+        $page = Livewire::test(RegistrationPage::class)->assertSee('Status publik: Dibuka');
 
         $page->fillForm(['title' => 'Jadwal Baru', 'opens_at' => $opensAt->toDateTimeString(), 'closes_at' => $closesAt->toDateTimeString()])
-            ->call('save')->assertHasNoFormErrors();
+            ->call('save')->assertHasNoFormErrors()->assertSee('Status publik: Dijadwalkan');
 
         $record->refresh();
         $this->assertTrue($record->opens_at->equalTo($opensAt));
         $this->assertTrue($record->closes_at->equalTo($closesAt));
         $this->assertDatabaseCount('registration_forms', 1);
         $this->get('/pendaftaran')->assertOk()->assertSee('Pendaftaran Segera Dibuka');
-        $page->fillForm(['is_active' => false])->call('save')->assertHasNoFormErrors();
+        $page->fillForm(['is_active' => false])->call('save')->assertHasNoFormErrors()->assertSee('Status publik: Ditutup');
         $this->assertFalse($record->fresh()->is_active);
         $this->get('/pendaftaran')->assertOk()->assertSee('Pendaftaran Telah Ditutup');
         Http::assertNothingSent();
+    }
+
+    public function test_registration_uses_site_branding_instead_of_a_legacy_cover(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $oldCover = 'forms/previous-cover.png';
+        Storage::disk('public')->put($oldCover, 'Previous upload');
+        $registration = RegistrationForm::factory()->create(['cover_image' => $oldCover, 'is_active' => false]);
+
+        Livewire::test(RegistrationPage::class)
+            ->assertDontSee('Gambar Sampul (Opsional)')
+            ->fillForm(['title' => 'Pendaftaran Cepu'])
+            ->call('save')->assertHasNoFormErrors();
+
+        $this->assertSame($oldCover, $registration->refresh()->getRawOriginal('cover_image'));
+        Storage::disk('public')->assertExists($oldCover);
+        $this->get('/pendaftaran')->assertOk()->assertSee('Pendaftaran Cepu')
+            ->assertSeeHtml('<meta property="og:image" content="'.url('/storage/branding/logo-ansor.svg').'">')
+            ->assertDontSee($oldCover);
     }
 
     public function test_a_stale_admin_tab_cannot_reopen_registration(): void
@@ -181,19 +220,21 @@ class AdminConfigurationWorkflowTest extends TestCase
     public function test_saves_site_identity_contact_social_links_and_map_for_public_pages(): void
     {
         $this->actingAs(User::factory()->create());
-        Setting::clearCache();
+        Setting::setValue('footer_copyright', 'Hak cipta Ansor Cepu');
         $state = [
             'site_name' => 'Ansor Cepu', 'site_full_name' => 'Gerakan Pemuda Ansor Cepu',
-            'site_tagline' => 'Berkhidmat untuk masyarakat Cepu', 'footer_copyright' => 'Ansor Cepu',
+            'site_tagline' => 'Berkhidmat untuk masyarakat Cepu',
             'contact_phone_1' => '081234567890', 'contact_phone_2' => '0296123456', 'contact_email' => 'sekretariat@example.test',
             'social_instagram_handle' => 'ansor_cepu', 'social_instagram_url' => 'https://www.instagram.com/ansor_cepu',
             'map_embed_url' => '<iframe src="https://www.google.com/maps/embed?pb=cepu"></iframe>',
         ];
 
-        Livewire::test(SettingsPage::class)->fillForm($state)->call('save')->assertHasNoFormErrors()->assertNotified();
+        Livewire::test(SettingsPage::class)->assertDontSee('Teks Hak Cipta')
+            ->fillForm($state)->call('save')->assertHasNoFormErrors()->assertNotified();
 
         $this->assertSame('https://www.google.com/maps/embed?pb=cepu', setting('map_embed_url'));
-        $this->get('/')->assertOk()->assertSee('Ansor Cepu')->assertSee('Berkhidmat untuk masyarakat Cepu');
+        $this->get('/')->assertOk()->assertSee('Ansor Cepu')->assertSee('Berkhidmat untuk masyarakat Cepu')
+            ->assertSee('Hak cipta Ansor Cepu');
         $this->get('/hubungi-kami')->assertOk()->assertSee('sekretariat@example.test')
             ->assertSee('081234567890')->assertSee('https://www.instagram.com/ansor_cepu')->assertSee('https://www.google.com/maps/embed?pb=cepu');
     }

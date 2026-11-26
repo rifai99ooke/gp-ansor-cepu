@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Enums\RegistrationStatus;
+use App\Filament\Forms\Components\BasicWritingEditor;
 use App\Models\RegistrationForm;
 use App\Services\GoogleFormPublishingService;
 use App\Services\GoogleFormUrlNormalizer;
@@ -11,14 +13,11 @@ use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Section;
@@ -65,7 +64,6 @@ class RegistrationPage extends Page
         if ($record) {
             $this->form->fill([
                 'title' => $record->title,
-                'cover_image' => $record->cover_image,
                 'description' => $record->description,
                 'form_url' => $record->form_url,
                 'responses_url' => $record->responses_url,
@@ -126,6 +124,11 @@ class RegistrationPage extends Page
                 ->requiresConfirmation()
                 ->modalDescription('Pastikan formulir lama sudah berhenti menerima jawaban langsung di Google. Tindakan ini menyimpan konfigurasi pengganti dalam keadaan nonaktif.')
                 ->action(fn () => $this->persist(confirmClosure: true)),
+
+            Action::make('save')
+                ->label('Simpan Formulir Pendaftaran')
+                ->submit('save')
+                ->formId('form'),
         ];
     }
 
@@ -143,9 +146,14 @@ class RegistrationPage extends Page
                             ->maxLength(255),
 
                         Toggle::make('is_active')
-                            ->label('Buka Pendaftaran (Aktif)')
+                            ->label('Aktifkan Pendaftaran')
                             ->default(true)
-                            ->inline(false),
+                            ->inline(false)
+                            ->helperText(function (): string {
+                                $status = $this->getRegistrationForm()?->status() ?? RegistrationStatus::Closed;
+
+                                return 'Status publik: '.($status === RegistrationStatus::Upcoming ? 'Dijadwalkan' : $status->label());
+                            }),
 
                         DateTimePicker::make('opens_at')
                             ->label('Tanggal Mulai Dibuka (Opsional)'),
@@ -154,21 +162,17 @@ class RegistrationPage extends Page
                             ->label('Tanggal Ditutup (Opsional)')
                             ->rule('after_or_equal:data.opens_at', fn (Get $get): bool => filled($get('opens_at'))),
 
-                        FileUpload::make('cover_image')
-                            ->label('Gambar Sampul (Opsional)')
-                            ->disk('public')
-                            ->directory('forms')
-                            ->image()
-                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
-                            ->maxSize(4096)
-                            ->columnSpanFull(),
-
-                        RichEditor::make('description')
+                        BasicWritingEditor::make('description')
                             ->label('Deskripsi & Ketentuan Pendaftaran')
                             ->columnSpanFull(),
+                    ])
+                    ->columns(['default' => 1, 'xl' => 2])
+                    ->columnSpanFull(),
 
+                Section::make('Google Forms')
+                    ->schema([
                         Textarea::make('form_url')
-                            ->label('Tautan Google Form / Kode Sematan <iframe>')
+                            ->label('Tautan atau kode sematan Google Forms')
                             ->required()
                             ->rows(3)
                             ->rules([
@@ -183,19 +187,17 @@ class RegistrationPage extends Page
                             ->columnSpanFull(),
 
                         TextInput::make('responses_url')
-                            ->label('Tautan Google Sheets Tanggapan (Pintasan Admin)')
+                            ->label('Tautan Google Sheets Tanggapan')
                             ->url()
-                            ->placeholder('https://docs.google.com/spreadsheets/d/...')
-                            ->columnSpanFull(),
+                            ->placeholder('https://docs.google.com/spreadsheets/d/...'),
 
                         TextInput::make('google_form_id')
-                            ->label('ID editor Google Form (opsional)')
+                            ->label('ID editor Google Forms (opsional)')
                             ->maxLength(255)
                             ->regex('/\A[A-Za-z0-9_-]+\z/')
-                            ->helperText(fn (): string => $this->googleSyncStatus())
-                            ->columnSpanFull(),
+                            ->helperText(fn (): string => $this->googleSyncStatus()),
                     ])
-                    ->columns(2)
+                    ->columns(['default' => 1, 'xl' => 2])
                     ->columnSpanFull(),
             ]);
     }
@@ -206,14 +208,7 @@ class RegistrationPage extends Page
             ->components([
                 Form::make([EmbeddedSchema::make('form')])
                     ->id('form')
-                    ->livewireSubmitHandler('save')
-                    ->footer([
-                        Actions::make([
-                            Action::make('save')
-                                ->label('Simpan Formulir Pendaftaran')
-                                ->submit('save'),
-                        ]),
-                    ]),
+                    ->livewireSubmitHandler('save'),
             ]);
     }
 
@@ -272,7 +267,6 @@ class RegistrationPage extends Page
 
         $record->fill([
             'title' => $state['title'],
-            'cover_image' => $state['cover_image'] ?? null,
             'description' => $state['description'] ?? null,
             'form_url' => $formUrl ?? $state['form_url'],
             'responses_url' => $state['responses_url'] ?? null,
