@@ -11,8 +11,11 @@ use App\Services\RegistrationSubmissionAttempts;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -32,16 +35,16 @@ class RegistrationController extends Controller
             'form' => $form,
             'schema' => $schema,
             'submissionToken' => $schema === null ? null : $attempts->issue($form, $schema, $request->session()->token()),
+            'answers' => [],
         ]);
     }
 
-    public function submit(Request $request, GoogleFormSchemaService $schemaService, RegistrationSubmissionAttempts $attempts): RedirectResponse
+    public function submit(Request $request, GoogleFormSchemaService $schemaService, RegistrationSubmissionAttempts $attempts): RedirectResponse|Response
     {
         $redirect = redirect()->route('pendaftaran.index');
         $staleMessage = 'Formulir ini sudah berubah atau kedaluwarsa. Muat ulang formulir sebelum mengisi kembali.';
         $token = $request->input('submission_token');
-        $claims = is_string($token) ? $attempts->read($token, $request->session()->token()) : null;
-        if ($claims === null) {
+        if (! is_string($token) || ($claims = $attempts->read($token, $request->session()->token())) === null) {
             return $redirect->withErrors(['form' => $staleMessage]);
         }
 
@@ -65,8 +68,8 @@ class RegistrationController extends Controller
         $validated = null;
         $cached = $schemaService->cachedSchema($form);
         if ($cached !== null && $attempts->schemaVersion($cached) === $claims['schema']) {
-            $validated = $this->validateAnswers($request, $cached, $redirect);
-            if ($validated instanceof RedirectResponse) {
+            $validated = $this->validateAnswers($request, $form, $cached, $token);
+            if ($validated instanceof Response) {
                 return $validated;
             }
         }
@@ -79,8 +82,8 @@ class RegistrationController extends Controller
             return $redirect->withErrors(['form' => $staleMessage]);
         }
 
-        $validated ??= $this->validateAnswers($request, $schema, $redirect);
-        if ($validated instanceof RedirectResponse) {
+        $validated ??= $this->validateAnswers($request, $form, $schema, $token);
+        if ($validated instanceof Response) {
             return $validated;
         }
 
@@ -109,9 +112,9 @@ class RegistrationController extends Controller
 
     /**
      * @param  array<string, mixed>  $schema
-     * @return array<string, mixed>|RedirectResponse
+     * @return array<string, mixed>|Response
      */
-    private function validateAnswers(Request $request, array $schema, RedirectResponse $redirect): array|RedirectResponse
+    private function validateAnswers(Request $request, RegistrationForm $form, array $schema, string $token): array|Response
     {
         $rules = [];
         $attributes = [];
@@ -164,7 +167,16 @@ class RegistrationController extends Controller
             throw new ValidationException($validator);
         }
 
-        return $redirect->withErrors($validator);
+        $errors = $validator->errors();
+        $answers = $request->only(array_column($schema['fields'], 'input_name'));
+
+        return response()->view('registration.show', [
+            'form' => $form,
+            'schema' => $schema,
+            'submissionToken' => $token,
+            'answers' => Arr::except($answers, $errors->keys()),
+            'errors' => (new ViewErrorBag)->put('default', $errors),
+        ], Response::HTTP_UNPROCESSABLE_ENTITY)->header('Cache-Control', 'no-store');
     }
 
     private function submissionResponse(RedirectResponse $redirect, RegistrationSubmissionResult $result): RedirectResponse

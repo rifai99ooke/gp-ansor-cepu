@@ -26,44 +26,23 @@ class StaticPageTest extends TestCase
             ->assertSee('Mewujudkan generasi muda.');
     }
 
-    public function test_program_page_renders_content(): void
-    {
-        Page::factory()->create([
-            'slug' => 'program',
-            'title' => 'Program Kerja',
-            'content' => '<p>Program kaderisasi nasional.</p>',
-        ]);
-
-        $this->get('/program')
-            ->assertStatus(200)
-            ->assertSee('Program Kerja')
-            ->assertSee('Program kaderisasi nasional.');
-    }
-
-    public function test_dokumen_page_renders_content(): void
-    {
-        Page::factory()->create([
-            'slug' => 'dokumen',
-            'title' => 'Dokumen Organisasi',
-            'content' => '<p>Peraturan Dasar dan Peraturan Rumah Tangga.</p>',
-        ]);
-
-        $this->get('/dokumen')
-            ->assertStatus(200)
-            ->assertSee('Dokumen Organisasi')
-            ->assertSee('Peraturan Dasar dan Peraturan Rumah Tangga.');
-    }
-
     public function test_unconfigured_vision_and_mission_page_shows_an_empty_state(): void
     {
         $this->get(route('profil.visi-misi'))->assertOk()->assertSee('Visi dan misi belum tersedia.');
         $this->assertDatabaseMissing('pages', ['slug' => 'visi-misi']);
     }
 
-    public function test_program_and_documents_return_404_when_missing_from_database(): void
+    public function test_retired_pages_are_not_served_or_listed_in_the_sitemap(): void
     {
+        Page::factory()->create(['slug' => 'program']);
+        Page::factory()->create(['slug' => 'dokumen']);
+
         $this->get('/program')->assertNotFound();
         $this->get('/dokumen')->assertNotFound();
+        $this->get(route('sitemap'))
+            ->assertOk()
+            ->assertDontSeeHtml('<loc>'.url('/program').'</loc>')
+            ->assertDontSeeHtml('<loc>'.url('/dokumen').'</loc>');
     }
 
     public function test_contact_page_renders_successfully(): void

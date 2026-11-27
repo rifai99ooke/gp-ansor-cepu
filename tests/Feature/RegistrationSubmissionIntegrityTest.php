@@ -27,6 +27,34 @@ class RegistrationSubmissionIntegrityTest extends TestCase
             ->assertSee('name="submission_token"', false);
     }
 
+    public function test_a_previously_managed_campaign_receives_submissions_during_its_portal_schedule(): void
+    {
+        $this->freezeTime();
+        $form = $this->createForm();
+        $form->forceFill([
+            'opens_at' => now()->addHour(),
+            'closes_at' => now()->addHours(2),
+            'google_form_id' => 'LegacyEditor',
+            'google_accepting_responses' => false,
+        ])->saveQuietly();
+        Http::fake([
+            self::FORM.'/viewform' => Http::response($this->formHtml()),
+            self::FORM.'/formResponse' => Http::response($this->confirmationHtml()),
+        ]);
+
+        $this->get('/pendaftaran')->assertOk()->assertSee('Pendaftaran Segera Dibuka');
+
+        $this->travelTo($form->opens_at);
+        $answers = ['submission_token' => $this->submissionToken(), 'entry_123' => 'Peserta uji'];
+        $this->followingRedirects()->post('/pendaftaran', $answers)
+            ->assertOk()
+            ->assertSee('Pendaftaran Berhasil Dikirim!');
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST' && $request->url() === self::FORM.'/formResponse');
+
+        $this->travelTo($form->closes_at);
+        $this->get('/pendaftaran')->assertOk()->assertSee('Pendaftaran Telah Ditutup');
+    }
+
     public function test_missing_or_altered_submission_tokens_do_not_reach_google(): void
     {
         $this->createForm();

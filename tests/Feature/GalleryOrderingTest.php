@@ -92,16 +92,20 @@ class GalleryOrderingTest extends TestCase
         );
     }
 
-    public function test_move_actions_are_disabled_when_the_gallery_list_is_filtered(): void
+    public function test_gallery_reordering_is_disabled_when_the_list_is_filtered(): void
     {
         Storage::fake('public');
         $this->actingAs(User::factory()->create());
         $first = Gallery::factory()->create(['title' => 'Dokumentasi Rapat', 'sort_order' => 1]);
-        $second = Gallery::factory()->create(['title' => 'Dokumentasi Kegiatan', 'sort_order' => 2]);
-        Gallery::factory()->create(['title' => 'Foto Bersama', 'sort_order' => 3]);
+        $hidden = Gallery::factory()->create(['title' => 'Foto Bersama', 'sort_order' => 2]);
+        $last = Gallery::factory()->create(['title' => 'Dokumentasi Kegiatan', 'sort_order' => 3]);
 
-        Livewire::test(ListGalleries::class)->searchTable('Dokumentasi')
+        $table = Livewire::test(ListGalleries::class)->searchTable('Dokumentasi')
             ->assertActionDisabled(TestAction::make('moveDown')->table($first))
-            ->assertActionDisabled(TestAction::make('moveUp')->table($second));
+            ->assertActionDisabled(TestAction::make('moveUp')->table($last))
+            ->call('reorderTable', [(string) $last->id, (string) $first->id]);
+
+        $this->assertSame([$first->id, $hidden->id, $last->id], Gallery::query()->ordered()->pluck('id')->all());
+        $table->assertDontSeeHtml('data-sortable-key="');
     }
 }

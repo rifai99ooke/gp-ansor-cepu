@@ -50,6 +50,7 @@ class RegistrationSubmissionAttempts
         return $data;
     }
 
+    /** Keep the campaign fingerprint compatible with previously issued submission tokens. */
     public function campaignVersion(RegistrationForm $form): string
     {
         return hash('sha256', json_encode([
@@ -57,7 +58,7 @@ class RegistrationSubmissionAttempts
             $form->title,
             $form->form_url,
             $form->embed_url,
-            $form->google_form_id,
+            $form->getRawOriginal('google_form_id'),
             $form->getRawOriginal('opens_at'),
             $form->getRawOriginal('closes_at'),
         ], JSON_THROW_ON_ERROR));

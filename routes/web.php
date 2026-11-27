@@ -38,8 +38,5 @@ Route::get('/hubungi-kami', [ContactController::class, 'index'])->name('hubungi-
 Route::get('/pendaftaran', [RegistrationController::class, 'index'])->name('pendaftaran.index');
 Route::post('/pendaftaran', [RegistrationController::class, 'submit'])->middleware('throttle:10,1')->name('pendaftaran.submit');
 
-Route::get('/program', [PageController::class, 'program'])->name('page.program');
-Route::get('/dokumen', [PageController::class, 'dokumen'])->name('page.dokumen');
-
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/robots.txt', RobotsController::class)->name('robots');

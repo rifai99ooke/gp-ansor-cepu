@@ -51,16 +51,12 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('users', 1);
         $this->assertSame('bootstrap_admin', $admin->username);
         $this->assertTrue(Hash::check('Testing-Only-Initial-Secret-42!', $admin->password));
-        $this->assertDatabaseCount('pages', 3);
+        $this->assertDatabaseCount('pages', 1);
         $this->assertDatabaseHas('pages', ['slug' => 'visi-misi', 'subtitle' => null, 'content' => '']);
-        $this->assertDatabaseHas('pages', ['slug' => 'program', 'subtitle' => null, 'content' => '']);
-        $this->assertDatabaseHas('pages', ['slug' => 'dokumen', 'subtitle' => null, 'content' => '']);
         foreach (['posts', 'officers', 'bodies', 'galleries', 'rantings', 'ranting_members', 'registration_forms'] as $table) {
             $this->assertDatabaseEmpty($table);
         }
         $this->get('/profil/visi-misi')->assertOk();
-        $this->get('/program')->assertOk();
-        $this->get('/dokumen')->assertOk();
     }
 
     #[DataProvider('invalidInitialPasswords')]

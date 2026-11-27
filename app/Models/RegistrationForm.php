@@ -25,7 +25,6 @@ class RegistrationForm extends Model
         'form_url',
         'embed_url',
         'responses_url',
-        'google_form_id',
         'opens_at',
         'closes_at',
         'is_active',
@@ -37,8 +36,6 @@ class RegistrationForm extends Model
         return [
             'opens_at' => 'datetime',
             'closes_at' => 'datetime',
-            'google_accepting_responses' => 'boolean',
-            'google_synced_at' => 'datetime',
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];
@@ -57,12 +54,6 @@ class RegistrationForm extends Model
                 $normalized = app(GoogleFormUrlNormalizer::class)->normalize((string) $form->form_url);
                 $form->form_url = $normalized['form_url'];
                 $form->embed_url = $normalized['embed_url'];
-            }
-
-            if ($form->exists && $form->isDirty(['form_url', 'google_form_id'])) {
-                $form->google_accepting_responses = null;
-                $form->google_synced_at = null;
-                $form->google_sync_error = null;
             }
         });
 
@@ -96,18 +87,6 @@ class RegistrationForm extends Model
     }
 
     public function status(): RegistrationStatus
-    {
-        $scheduled = $this->scheduledStatus();
-        if ($scheduled === RegistrationStatus::Open && filled($this->google_form_id)
-            && ($this->google_accepting_responses !== true || $this->google_synced_at === null
-                || $this->google_synced_at->lt(now()->subMinutes(15)))) {
-            return RegistrationStatus::Unavailable;
-        }
-
-        return $scheduled;
-    }
-
-    public function scheduledStatus(): RegistrationStatus
     {
         if (! $this->is_active) {
             return RegistrationStatus::Closed;

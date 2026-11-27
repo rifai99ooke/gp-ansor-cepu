@@ -1,6 +1,5 @@
 <?php
 
-use App\Services\GoogleFormPublishingService;
 use App\Services\PlaceholderAssetGenerator;
 use App\Services\RegistrationSubmissionAttempts;
 use Illuminate\Console\Events\CommandStarting;
@@ -23,12 +22,6 @@ Event::listen(function (CommandStarting $event): void {
 Schedule::call(fn () => app(RegistrationSubmissionAttempts::class)->prune())
     ->name('registration-submission-prune')
     ->daily();
-
-Artisan::command('registration:sync-google {--force : Periksa Google meski status baru disinkronkan}', function (GoogleFormPublishingService $publishing): int {
-    return $publishing->sync((bool) $this->option('force')) ? 0 : 1;
-})->purpose('Menyelaraskan penerimaan jawaban Google Forms dengan jadwal pendaftaran');
-
-Schedule::command('registration:sync-google')->everyMinute()->withoutOverlapping(2);
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

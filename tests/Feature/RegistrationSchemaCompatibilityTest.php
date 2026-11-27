@@ -121,8 +121,9 @@ class RegistrationSchemaCompatibilityTest extends TestCase
         ]);
 
         $token = $this->registrationToken();
-        $this->from('/pendaftaran')->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => 'Ahmad'])
-            ->assertSessionHasErrors(['entry_456' => 'Format Kontak harus berupa alamat email yang valid.']);
+        $this->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => 'Ahmad'])
+            ->assertUnprocessable()
+            ->assertSee('Format Kontak harus berupa alamat email yang valid.');
         Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
 
         $this->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => 'ahmad@example.test'])

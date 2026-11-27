@@ -26,10 +26,12 @@ class RegistrationRenderingTest extends TestCase
         RegistrationForm::factory()->create(['form_url' => $url]);
 
         $this->post('/pendaftaran', ['submission_token' => $this->registrationToken(), 'entry_456' => ['tipe tidak valid'], 'additional_answer' => 'Informasi pribadi'])
-            ->assertSessionHasErrors(['entry_456' => 'Kolom Nama harus berupa teks.'])
+            ->assertUnprocessable()
+            ->assertSee('Kolom Nama harus berupa teks.')
+            ->assertSee('Kirim Pendaftaran')
+            ->assertDontSee('Informasi pribadi')
             ->assertSessionMissing('_old_input');
 
-        $this->get('/pendaftaran')->assertOk()->assertSee('Kirim Pendaftaran');
         Http::assertSentCount(1);
     }
 
@@ -43,9 +45,8 @@ class RegistrationRenderingTest extends TestCase
         RegistrationForm::factory()->create(['form_url' => $url]);
 
         $token = $this->registrationToken();
-        $response = $this->from('/pendaftaran')->followingRedirects()
-            ->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => $answer])
-            ->assertOk()
+        $response = $this->post('/pendaftaran', ['submission_token' => $token, 'entry_456' => $answer])
+            ->assertUnprocessable()
             ->assertSee('Pilihan Minat tidak valid.');
 
         $document = new DOMDocument;
@@ -59,19 +60,49 @@ class RegistrationRenderingTest extends TestCase
     }
 
     #[DataProvider('textQuestionTypes')]
-    public function test_valid_old_text_is_preserved_and_escaped(int $typeCode): void
+    public function test_valid_answers_are_preserved_and_escaped_when_another_answer_is_missing(int $typeCode): void
     {
         Http::preventStrayRequests();
         $url = 'https://docs.google.com/forms/d/e/RenderingTest/viewform';
-        Http::fake([$url => Http::response('<script>var FB_PUBLIC_LOAD_DATA_ = [null,["Deskripsi",[[123,"Nama",null,'.$typeCode.',[[456,null,1]]]],null,null,null,null,null,null,"Pendaftaran"]];</script>')]);
+        $questions = [
+            [123, 'Nama', null, $typeCode, [[456, null, 1]]],
+            [124, 'Asal Ranting', null, 0, [[457, null, 1]]],
+            [125, 'Minat', null, 4, [[458, [['PKD'], ['Bakti Sosial']], 1]]],
+        ];
+        $data = [null, ['Deskripsi', $questions, null, null, null, null, null, null, 'Pendaftaran']];
+        Http::fake([$url => Http::response('<script>var FB_PUBLIC_LOAD_DATA_ = '.json_encode($data, JSON_THROW_ON_ERROR).';</script>')]);
         RegistrationForm::factory()->create(['form_url' => $url]);
-        $input = '<script>alert("nama")</script>';
+        $input = '<Nama & "Gelar">';
+        $token = $this->registrationToken();
 
-        $this->withSession(['_old_input' => ['entry_456' => $input]])
-            ->get('/pendaftaran')
-            ->assertOk()
+        $response = $this->post('/pendaftaran', [
+            'submission_token' => $token,
+            'entry_456' => $input,
+            'entry_458' => ['PKD'],
+            'additional_answer' => 'Informasi tambahan di luar formulir',
+        ])
+            ->assertUnprocessable()
+            ->assertHeaderContains('Cache-Control', 'no-store')
+            ->assertSee('Kolom Asal Ranting wajib diisi.')
             ->assertSee($input)
-            ->assertDontSee($input, false);
+            ->assertDontSee($input, false)
+            ->assertDontSee('Informasi tambahan di luar formulir')
+            ->assertSessionMissing('_old_input')
+            ->assertViewHas('submissionToken', $token);
+
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+
+        $this->assertSame(1, $xpath->query('//input[@name="entry_458[]" and @value="PKD" and @checked]')->length);
+
+        $clearFormUrl = $xpath->evaluate('string(//form//a[normalize-space(.) = "Kosongkan Formulir"]/@href)');
+        $this->assertSame(route('pendaftaran.index'), $clearFormUrl);
+        $this->get($clearFormUrl)
+            ->assertOk()
+            ->assertViewHas('answers', [])
+            ->assertDontSee($input)
+            ->assertDontSee('Kolom Asal Ranting wajib diisi.');
 
         Http::assertSentCount(1);
     }

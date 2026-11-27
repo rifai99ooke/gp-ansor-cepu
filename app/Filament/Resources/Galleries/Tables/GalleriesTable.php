@@ -24,7 +24,7 @@ class GalleriesTable
         return $table
             ->paginated(false)
             ->recordUrl(null)
-            ->reorderable('sort_order')
+            ->reorderable('sort_order', condition: fn (ListGalleries $livewire): bool => ! $livewire->hasTableSearch())
             ->beforeReordering(function ($livewire): void {
                 $livewire->tableSort = null;
             })
@@ -34,6 +34,7 @@ class GalleriesTable
                 ViewColumn::make('drag_handle')
                     ->label('')
                     ->view('filament.tables.columns.drag-handle')
+                    ->visible(fn (): bool => $table->isReorderable())
                     ->disabledClick()
                     ->width('48px'),
 
@@ -69,7 +70,7 @@ class GalleriesTable
             ->color('gray')
             ->extraAttributes(['data-gallery-move' => $name])
             ->disabled(function (Gallery $record, ListGalleries $livewire) use ($offset): bool {
-                if ($livewire->hasTableSearch()) {
+                if (! $livewire->getTable()->isReorderable()) {
                     return true;
                 }
 

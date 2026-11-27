@@ -16,25 +16,4 @@ class PageController extends Controller
             'emptyMessage' => 'Visi dan misi belum tersedia.',
         ]);
     }
-
-    public function program(): View
-    {
-        return $this->renderPage('program');
-    }
-
-    public function dokumen(): View
-    {
-        return $this->renderPage('dokumen');
-    }
-
-    private function renderPage(string $slug): View
-    {
-        $page = Page::query()
-            ->where('slug', $slug)
-            ->firstOrFail();
-
-        return view('pages.show', [
-            'page' => $page,
-        ]);
-    }
 }

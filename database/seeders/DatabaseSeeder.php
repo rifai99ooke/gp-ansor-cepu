@@ -50,14 +50,9 @@ class DatabaseSeeder extends Seeder
         }
         Setting::clearCache();
 
-        $pageTitles = [
-            Page::VISION_MISSION_SLUG => Page::VISION_MISSION_TITLE,
-            'program' => 'Program Strategis',
-            'dokumen' => 'Dokumen & Pedoman Organisasi',
-        ];
-
-        foreach ($pageTitles as $slug => $title) {
-            Page::query()->firstOrCreate(['slug' => $slug], ['title' => $title, 'content' => '']);
-        }
+        Page::query()->firstOrCreate(
+            ['slug' => Page::VISION_MISSION_SLUG],
+            ['title' => Page::VISION_MISSION_TITLE, 'content' => ''],
+        );
     }
 }

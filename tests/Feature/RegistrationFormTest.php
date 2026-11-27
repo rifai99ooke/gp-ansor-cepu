@@ -83,6 +83,14 @@ class RegistrationFormTest extends TestCase
         $normalizer->normalize('https://evil-phishing.example.com/forms/d/e/123/viewform');
     }
 
+    public function test_registration_without_a_configured_form_shows_an_empty_state(): void
+    {
+        $this->get(route('pendaftaran.index'))
+            ->assertOk()
+            ->assertSee('Belum ada pendaftaran aktif.')
+            ->assertDontSee('Pendaftaran Telah Ditutup');
+    }
+
     public function test_closed_and_upcoming_forms_show_notice_instead_of_iframe(): void
     {
         RegistrationForm::query()->delete();
@@ -196,9 +204,8 @@ class RegistrationFormTest extends TestCase
             'entry_2005620554' => 'Budi Santoso',
             'entry_333444555' => ['Opsi Tidak Valid'],
         ])
-            ->assertSessionHasErrors([
-                'entry_333444555.0' => 'Pilihan Minat Kaderisasi tidak valid.',
-            ]);
+            ->assertUnprocessable()
+            ->assertSee('Pilihan Minat Kaderisasi tidak valid.');
 
         // 3. Failed upstream response redirects back with form error instead of false success
         $this->post('/pendaftaran', [

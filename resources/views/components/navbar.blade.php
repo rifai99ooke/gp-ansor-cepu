@@ -17,18 +17,41 @@
 <header
     x-data="{
         mobileOpen: false,
-        profilOpen: false,
+        profilMode: null,
         mobileProfilOpen: {{ $isProfil ? 'true' : 'false' }},
         closeTimer: null,
-        openProfil() {
-            if (this.closeTimer) clearTimeout(this.closeTimer);
-            this.profilOpen = true;
+        get profilOpen() {
+            return this.profilMode !== null;
+        },
+        openProfilOnHover() {
+            clearTimeout(this.closeTimer);
+            this.profilMode ??= 'hover';
         },
         scheduleCloseProfil() {
-            this.closeTimer = setTimeout(() => { this.profilOpen = false; }, 140);
+            if (this.profilMode === 'hover') {
+                this.closeTimer = setTimeout(() => this.closeProfil(), 140);
+            }
+        },
+        toggleProfil() {
+            clearTimeout(this.closeTimer);
+            this.profilMode = this.profilMode === 'expanded' ? null : 'expanded';
+        },
+        closeProfil() {
+            clearTimeout(this.closeTimer);
+            if (this.$refs.profilMenu.contains(document.activeElement)) {
+                this.$refs.profilButton.focus();
+            }
+            this.profilMode = null;
+        },
+        closeMenus() {
+            this.closeProfil();
+            if (this.mobileOpen && this.$refs.mobileMenu.contains(document.activeElement)) {
+                this.$refs.mobileMenuButton.focus();
+            }
+            this.mobileOpen = false;
         }
     }"
-    @keydown.escape.window="profilOpen = false; mobileOpen = false"
+    @keydown.escape.window="closeMenus()"
     class="sticky top-0 z-50 bg-white border-b border-[#e5e7eb] h-16"
 >
     <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full flex items-center justify-between gap-4" aria-label="Navigasi Utama">
@@ -74,14 +97,16 @@
             {{-- Profil Dropdown --}}
             <div
                 class="relative"
-                @mouseenter="openProfil()"
+                @mouseenter="openProfilOnHover()"
                 @mouseleave="scheduleCloseProfil()"
-                @click.outside="profilOpen = false"
+                @click.outside="closeProfil()"
             >
                 <button
                     type="button"
-                    @click="profilOpen = !profilOpen"
+                    x-ref="profilButton"
+                    @click="toggleProfil()"
                     :aria-expanded="profilOpen ? 'true' : 'false'"
+                    aria-controls="profil-dropdown"
                     aria-haspopup="true"
                     @if($isProfil) aria-current="page" @endif
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[14px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 {{ $isProfil ? 'bg-[#ecfdf5] text-[#047857]' : 'text-gray-800 hover:bg-[#ecfdf5]/70 hover:text-[#047857]' }}"
@@ -96,6 +121,8 @@
                 </button>
 
                 <div
+                    id="profil-dropdown"
+                    x-ref="profilMenu"
                     x-cloak
                     x-show="profilOpen"
                     x-transition:enter="transition ease-out duration-150"
@@ -180,14 +207,16 @@
         <div class="flex items-center gap-2 lg:hidden">
             <a
                 href="{{ route('pendaftaran.index') }}"
-                class="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-semibold transition"
+                class="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-[#15803d] hover:bg-[#166534] text-white text-xs font-semibold transition"
             >
                 Daftar
             </a>
             <button
                 type="button"
+                x-ref="mobileMenuButton"
                 @click="mobileOpen = !mobileOpen"
                 :aria-expanded="mobileOpen ? 'true' : 'false'"
+                aria-controls="mobile-navigation"
                 aria-label="Buka menu navigasi"
                 class="inline-flex items-center justify-center w-11 h-11 rounded-lg text-gray-700 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500"
             >
@@ -198,7 +227,10 @@
     </nav>
 
     {{-- Mobile Collapsible Menu (< 1024px) --}}
-    <div
+    <nav
+        id="mobile-navigation"
+        aria-label="Navigasi Ponsel"
+        x-ref="mobileMenu"
         x-cloak
         x-show="mobileOpen"
         x-transition:enter="transition ease-out duration-150"
@@ -207,7 +239,7 @@
         x-transition:leave="transition ease-in duration-100"
         x-transition:leave-start="opacity-100 translate-y-0"
         x-transition:leave-end="opacity-0 -translate-y-2"
-        class="lg:hidden bg-white border-b border-gray-200 shadow-lg px-4 pt-2 pb-4 space-y-1"
+        class="lg:hidden max-h-[calc(100dvh-100%)] overflow-y-auto overscroll-y-contain bg-white border-b border-gray-200 shadow-lg px-4 pt-2 pb-4 space-y-1"
     >
         <a
             href="{{ route('home') }}"
@@ -302,10 +334,10 @@
         <div class="pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
             <a
                 href="{{ route('pendaftaran.index') }}"
-                class="flex-1 inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[14px] font-semibold"
+                class="flex-1 inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-lg bg-[#15803d] hover:bg-[#166534] text-white text-[14px] font-semibold"
             >
                 Pendaftaran Kader
             </a>
         </div>
-    </div>
+    </nav>
 </header>

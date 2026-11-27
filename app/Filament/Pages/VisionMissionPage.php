@@ -35,7 +35,7 @@ class VisionMissionPage extends FilamentPage
 
     public function mount(): void
     {
-        $this->form->fill(Page::findOrNewVisionMission()->only(['title', 'subtitle', 'content']));
+        $this->form->fill(Page::findOrNewVisionMission()->only(['subtitle', 'content']));
     }
 
     protected function getHeaderActions(): array
@@ -61,22 +61,14 @@ class VisionMissionPage extends FilamentPage
             ->components([
                 Section::make('Konten Halaman')
                     ->schema([
-                        TextInput::make('title')
-                            ->label('Judul Halaman')
-                            ->required()
-                            ->maxLength(255),
-
                         TextInput::make('subtitle')
                             ->label('Subjudul')
                             ->maxLength(255),
 
                         BasicWritingEditor::make('content')
                             ->label('Isi Visi & Misi')
-                            ->helperText('Gunakan judul bagian untuk memisahkan Visi dan Misi.')
-                            ->rule('string')
-                            ->columnSpanFull(),
+                            ->rule('string'),
                     ])
-                    ->columns(['default' => 1, 'xl' => 2])
                     ->columnSpanFull(),
             ]);
     }
@@ -84,17 +76,21 @@ class VisionMissionPage extends FilamentPage
     public function save(): void
     {
         $state = $this->form->getState();
+        $attributes = [
+            'subtitle' => $state['subtitle'] ?? null,
+            'content' => $state['content'] ?? '',
+        ];
 
-        $page = Page::query()->updateOrCreate(
+        $page = Page::query()->firstOrCreate(
             ['slug' => Page::VISION_MISSION_SLUG],
-            [
-                'title' => $state['title'],
-                'subtitle' => $state['subtitle'] ?? null,
-                'content' => $state['content'] ?? '',
-            ],
+            ['title' => Page::VISION_MISSION_TITLE, ...$attributes],
         );
 
-        $this->form->fill($page->only(['title', 'subtitle', 'content']));
+        if (! $page->wasRecentlyCreated) {
+            $page->update($attributes);
+        }
+
+        $this->form->fill($page->only(['subtitle', 'content']));
 
         Notification::make()->title('Visi dan misi berhasil disimpan.')->success()->send();
     }

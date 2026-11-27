@@ -12,21 +12,24 @@ use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class SeoMetadataTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_home_page_has_one_primary_heading(): void
+    #[TestWith(['home', 'Beranda GP Ansor'])]
+    #[TestWith(['berita.index', 'Berita GP Ansor'])]
+    public function test_public_listings_have_one_primary_heading(string $route, string $heading): void
     {
-        $response = $this->get(route('home'))->assertOk();
+        $response = $this->get(route($route))->assertOk();
         $document = new DOMDocument;
         $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
         $xpath = new DOMXPath($document);
 
         $this->assertSame(1.0, $xpath->evaluate('count(//main//h1)'));
-        $this->assertSame('Beranda GP Ansor', $xpath->evaluate('normalize-space(//main//h1)'));
+        $this->assertSame($heading, $xpath->evaluate('normalize-space(//main//h1)'));
     }
 
     public function test_robots_advertises_the_sitemap_on_the_public_domain(): void

@@ -22,17 +22,16 @@ class AdminConfigurationWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    #[DataProvider('staticPages')]
-    public function test_static_pages_are_served_without_the_generic_admin_edit_route(string $slug, string $path): void
+    public function test_vision_and_mission_is_served_without_a_generic_admin_edit_route(): void
     {
         $page = Page::factory()->create([
-            'slug' => $slug,
+            'slug' => 'visi-misi',
             'title' => 'Halaman Organisasi',
             'subtitle' => 'Informasi organisasi',
             'content' => '<p style="text-align: center">Konten organisasi</p><script>alert(1)</script>',
         ]);
 
-        $this->get($path)->assertOk()->assertSee('Halaman Organisasi')->assertSee('Informasi organisasi')
+        $this->get(route('profil.visi-misi'))->assertOk()->assertSee('Halaman Organisasi')->assertSee('Informasi organisasi')
             ->assertSeeHtml('<p style="text-align: center">Konten organisasi</p>')->assertDontSeeHtml('<script>alert(1)</script>');
 
         $this->actingAs(User::factory()->create())->get("/admin/pages/{$page->getKey()}/edit")->assertNotFound();
@@ -51,30 +50,35 @@ class AdminConfigurationWorkflowTest extends TestCase
         $content = '<h2>Visi</h2><p>Membangun kader mandiri.</p><h2>Misi</h2><ul><li>Mendampingi masyarakat.</li></ul>';
 
         Livewire::test(VisionMissionPage::class)
-            ->assertFormSet(['title' => 'Visi & Misi', 'content' => ''])
+            ->assertFormFieldDoesNotExist('title')
+            ->assertFormSet(['content' => ''])
             ->assertActionHasUrl('view_public', route('profil.visi-misi'))
             ->fillForm(['content' => $content])
             ->call('save')->assertHasNoFormErrors()->assertNotified();
 
-        $this->assertDatabaseHas('pages', ['slug' => 'visi-misi', 'content' => $content]);
+        $this->assertDatabaseHas('pages', ['slug' => Page::VISION_MISSION_SLUG, 'title' => Page::VISION_MISSION_TITLE, 'content' => $content]);
         $this->get(route('profil.visi-misi'))->assertOk()->assertSeeHtml($content);
     }
 
     public function test_admin_updates_the_existing_vision_and_mission_page(): void
     {
         $this->actingAs(User::factory()->create());
-        $visionMission = Page::factory()->create(['slug' => 'visi-misi', 'content' => '<p>Isi sebelumnya.</p>']);
-        $program = Page::factory()->create(['slug' => 'program']);
+        $visionMission = Page::factory()->create([
+            'slug' => Page::VISION_MISSION_SLUG,
+            'title' => 'Visi dan Misi Organisasi',
+            'content' => '<p>Isi sebelumnya.</p>',
+        ]);
+        $legacyPage = Page::factory()->create(['slug' => 'program']);
 
         Livewire::test(VisionMissionPage::class)
-            ->assertFormSet(['title' => $visionMission->title, 'subtitle' => $visionMission->subtitle, 'content' => $visionMission->content])
-            ->fillForm(['title' => 'Visi dan Misi Organisasi', 'subtitle' => 'Pedoman organisasi', 'content' => '<p>Isi terbaru.</p><script>removed</script>'])
+            ->assertFormSet(['subtitle' => $visionMission->subtitle, 'content' => $visionMission->content])
+            ->fillForm(['subtitle' => 'Pedoman organisasi', 'content' => '<p>Isi terbaru.</p><script>removed</script>'])
             ->call('save')->assertHasNoFormErrors();
 
         $this->assertDatabaseCount('pages', 2);
-        $this->assertDatabaseHas('pages', ['id' => $visionMission->id, 'slug' => 'visi-misi', 'content' => '<p>Isi terbaru.</p>']);
-        $this->assertModelExists($program);
-        $this->assertSame($program->content, $program->fresh()->content);
+        $this->assertDatabaseHas('pages', ['id' => $visionMission->id, 'title' => $visionMission->title, 'content' => '<p>Isi terbaru.</p>']);
+        $this->assertModelExists($legacyPage);
+        $this->assertSame($legacyPage->content, $legacyPage->fresh()->content);
         $this->get(route('profil.visi-misi'))->assertOk()->assertSee('Visi dan Misi Organisasi')
             ->assertSee('Pedoman organisasi')->assertSeeHtml('<p>Isi terbaru.</p>')->assertDontSeeHtml('<script>removed</script>');
     }
@@ -161,18 +165,24 @@ class AdminConfigurationWorkflowTest extends TestCase
         $this->assertFalse($form->refresh()->is_active);
     }
 
-    public function test_sync_metadata_does_not_invalidate_an_admin_edit(): void
+    public function test_admin_can_replace_the_form_link_for_a_previously_managed_campaign(): void
     {
+        Http::preventStrayRequests();
         $this->actingAs(User::factory()->create());
         $form = RegistrationForm::factory()->create();
-        $page = Livewire::test(RegistrationPage::class);
+        $form->forceFill(['google_form_id' => 'LegacyEditor', 'google_accepting_responses' => false])->saveQuietly();
+        $replacement = 'https://docs.google.com/forms/d/e/Replacement/viewform';
 
-        $form->forceFill(['google_accepting_responses' => true, 'google_synced_at' => now()])->saveQuietly();
+        Livewire::test(RegistrationPage::class)
+            ->assertDontSee('ID editor Google Forms')
+            ->assertActionDoesNotExist('sync_google')
+            ->assertActionDoesNotExist('recover_google')
+            ->fillForm(['form_url' => $replacement])
+            ->call('save')->assertHasNoFormErrors();
 
-        $page->fillForm(['title' => 'Judul baru'])->call('save')->assertHasNoFormErrors();
-
-        $this->assertSame('Judul baru', $form->refresh()->title);
-        $this->assertTrue($form->google_accepting_responses);
+        $this->assertSame($replacement, $form->refresh()->form_url);
+        $this->assertTrue($form->is_active);
+        Http::assertNothingSent();
     }
 
     public function test_rejects_a_registration_schedule_that_ends_before_it_begins(): void
@@ -183,7 +193,9 @@ class AdminConfigurationWorkflowTest extends TestCase
 
         Livewire::test(RegistrationPage::class)
             ->fillForm(['opens_at' => now()->addDays(2)->toDateTimeString(), 'closes_at' => now()->addDay()->toDateTimeString()])
-            ->call('save')->assertHasFormErrors(['closes_at']);
+            ->call('save')
+            ->assertHasFormErrors(['closes_at'])
+            ->assertSee('Tanggal tutup pendaftaran harus sama dengan atau setelah tanggal buka.');
 
         $this->assertTrue($form->fresh()->closes_at->equalTo($originalClose));
     }
@@ -249,16 +261,6 @@ class AdminConfigurationWorkflowTest extends TestCase
 
         $this->assertSame('Nama Asli', setting('site_name'));
         $this->assertDatabaseMissing('settings', ['key' => 'map_embed_url']);
-    }
-
-    /** @return array<string, array{string, string}> */
-    public static function staticPages(): array
-    {
-        return [
-            'vision and mission' => ['visi-misi', '/profil/visi-misi'],
-            'program' => ['program', '/program'],
-            'documents' => ['dokumen', '/dokumen'],
-        ];
     }
 
     /** @return array<string, array{string, string}> */

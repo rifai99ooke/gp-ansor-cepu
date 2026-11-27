@@ -176,9 +176,9 @@
                                     $isRadio = $fieldType === 'radio';
                                     $isChoiceGroup = $isRadio || $fieldType === 'checkbox';
                                     $options = $field['options'] ?? [];
-                                    $oldValue = old($inputName);
-                                    $oldTextValue = is_scalar($oldValue) ? (string) $oldValue : '';
-                                    $oldChoices = is_array($oldValue) ? $oldValue : [];
+                                    $answer = $answers[$inputName] ?? null;
+                                    $textAnswer = is_string($answer) ? $answer : '';
+                                    $selectedOptions = is_array($answer) ? $answer : [];
                                     $hasHint = filled($field['description']);
                                     $fieldError = $errors->first($inputName) ?: $errors->first($inputName . '.*');
                                     $describedBy = implode(' ', array_filter([
@@ -220,7 +220,7 @@
                                             @if($describedBy) aria-describedby="{{ $describedBy }}" @endif
                                             @if($fieldError) aria-invalid="true" @endif
                                             class="w-full rounded-xl border @if($fieldError) border-red-400 bg-red-50/30 @else border-gray-200 bg-gray-50/50 hover:border-gray-300 focus:bg-white focus:border-[#16a34a] @endif px-4 py-3 text-[14px] text-[#181e2b] placeholder-gray-400 focus:ring-3 focus:ring-green-500/15 focus:outline-none transition"
-                                        >{{ $oldTextValue }}</textarea>
+                                        >{{ $textAnswer }}</textarea>
                                     @elseif($fieldType === 'select')
                                         <select
                                             id="{{ $inputId }}"
@@ -232,7 +232,7 @@
                                         >
                                             <option value="">-- Pilih {{ $field['label'] }} --</option>
                                             @foreach($options as $option)
-                                                <option value="{{ $option }}" @selected($oldTextValue === $option)>{{ $option }}</option>
+                                                <option value="{{ $option }}" @selected($textAnswer === $option)>{{ $option }}</option>
                                             @endforeach
                                         </select>
                                     @elseif($isChoiceGroup)
@@ -243,7 +243,7 @@
                                                         type="{{ $fieldType }}"
                                                         name="{{ $isRadio ? $inputName : $inputName . '[]' }}"
                                                         value="{{ $option }}"
-                                                        @checked($isRadio ? $oldTextValue === $option : in_array($option, $oldChoices, true))
+                                                        @checked($isRadio ? $textAnswer === $option : in_array($option, $selectedOptions, true))
                                                         @if($isRadio && $isRequired && $loop->first) required @endif
                                                         @if($describedBy) aria-describedby="{{ $describedBy }}" @endif
                                                         @if($fieldError) aria-invalid="true" @endif
@@ -258,7 +258,7 @@
                                             id="{{ $inputId }}"
                                             type="{{ in_array($fieldType, ['email', 'tel'], true) ? $fieldType : 'text' }}"
                                             name="{{ $inputName }}"
-                                            value="{{ $oldTextValue }}"
+                                            value="{{ $textAnswer }}"
                                             placeholder="{{ $field['placeholder'] }}"
                                             @if($isRequired) required @endif
                                             @if($describedBy) aria-describedby="{{ $describedBy }}" @endif
@@ -280,12 +280,12 @@
 
                         {{-- Form Footer Actions --}}
                         <div class="mt-8 pt-6 border-t border-gray-100 flex flex-col-reverse sm:flex-row items-center justify-between gap-3">
-                            <button
-                                type="reset"
-                                class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 hover:text-gray-800 font-semibold text-[13.5px] transition cursor-pointer"
+                            <a
+                                href="{{ route('pendaftaran.index') }}"
+                                class="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 hover:text-gray-800 font-semibold text-[13.5px] transition focus-visible:ring-2 focus-visible:ring-green-500"
                             >
                                 Kosongkan Formulir
-                            </button>
+                            </a>
 
                             <button
                                 type="submit"
@@ -299,24 +299,21 @@
                     </form>
                 @endif
             @else
-                {{-- Notice when form is Upcoming (Segera) or Closed (Ditutup) --}}
+                {{-- Notice when registration is unconfigured, upcoming, or closed --}}
                 <div class="p-8 sm:p-12 text-center">
                     <div class="w-14 h-14 rounded-2xl {{ $status === RegistrationStatus::Upcoming ? 'bg-amber-50 text-amber-600' : 'bg-gray-100 text-gray-500' }} flex items-center justify-center mx-auto mb-4">
                         <x-icon name="calendar" class="w-7 h-7" />
                     </div>
 
-                    @if($status === RegistrationStatus::Upcoming)
+                    @if($form === null)
+                        <h2 class="text-[20px] font-bold text-[#181e2b]">Belum ada pendaftaran aktif.</h2>
+                    @elseif($status === RegistrationStatus::Upcoming)
                         <h2 class="text-[20px] font-bold text-[#181e2b]">Pendaftaran Segera Dibuka</h2>
                         <p class="mt-2 text-[14px] text-gray-600 max-w-lg mx-auto leading-relaxed">
                             Formulir pendaftaran <strong>{{ $pageTitle }}</strong> belum dibuka saat ini.
                             @if($form?->opens_at)
                                 Pendaftaran akan dibuka mulai tanggal <strong>{{ $form->opens_at->translatedFormat('j F Y') }}</strong>.
                             @endif
-                        </p>
-                    @elseif($status === RegistrationStatus::Unavailable)
-                        <h2 class="text-[20px] font-bold text-[#181e2b]">Pendaftaran Belum Tersedia</h2>
-                        <p class="mt-2 text-[14px] text-gray-600 max-w-lg mx-auto leading-relaxed">
-                            Status penerimaan jawaban belum terkonfirmasi. Silakan coba lagi nanti atau hubungi panitia.
                         </p>
                     @else
                         <h2 class="text-[20px] font-bold text-[#181e2b]">Pendaftaran Telah Ditutup</h2>

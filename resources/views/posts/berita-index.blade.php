@@ -7,6 +7,8 @@
 @section('content')
     {{-- Upper Container: Hero Carousel (360px) + Berita Terpopuler Carousel --}}
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 w-full">
+        <h1 class="sr-only">Berita {{ setting('site_name', 'GP Ansor') }}</h1>
+
         <x-hero-carousel :slides="$heroSlides" heightClass="h-[260px] sm:h-[360px]" />
 
         {{-- Berita Terpopuler Swiper Carousel --}}

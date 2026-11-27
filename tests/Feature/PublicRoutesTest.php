@@ -42,8 +42,6 @@ class PublicRoutesTest extends TestCase
             '/galeri',
             '/hubungi-kami',
             '/pendaftaran',
-            '/program',
-            '/dokumen',
             '/sitemap.xml',
         ];
 

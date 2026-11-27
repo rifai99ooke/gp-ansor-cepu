@@ -31,7 +31,7 @@ php artisan app:install --no-interaction && npm install && npm run build
 php artisan serve --no-reload
 ```
 
-`app:install` creates an application key when needed, initializes the database, creates the first admin and empty core pages, prepares the bundled branding and news placeholder, and links public storage. Add content and configure a registration form in the admin panel.
+`app:install` creates an application key when needed, initializes the database, creates the first admin and an empty Visi & Misi page, prepares the bundled branding and news placeholder, and links public storage. Add content and configure a registration form in the admin panel.
 
 Then visit:
 
@@ -87,8 +87,8 @@ Key environment variables in `.env`:
   - **Berita Terkini**: Full-width `#f9fafb` band with search (`?q=&page=`) and 9 cards per page.
 - **`/berita/{slug}`**:
   - Breadcrumb, H1 title, author, long Indonesian date, estimated reading time, view counter (incremented once per session), 16:9 cover image, sanitized `prose` article body, social share buttons (WhatsApp, Facebook, X, Copy Link), and 3 related posts.
-- **`/profil/visi-misi`, `/program`, `/dokumen`**:
-  - Public pages rendered from the `pages` table.
+- **`/profil/visi-misi`**:
+  - Visi & Misi content rendered from the `pages` table.
 - **`/profil/struktur-organisasi` & `/profil/struktur-organisasi/{slug}`**:
   - Officer directory with instant client-side Alpine.js filtering and server-side `?q=` fallback by name or position, plus individual officer profile pages.
 - **`/badan-lembaga` & `/badan-lembaga/{slug}`**:
@@ -137,15 +137,9 @@ When configuring **Formulir Pendaftaran** in `/admin/pendaftaran`, the **Tautan 
    ```
    *(The application attempts to resolve the redirect with a 5-second timeout.)*
 
-### Google Forms schedule synchronization
+### Registration schedule
 
-For automatic synchronization, use a Google Form that exposes publishing settings through the Forms API. Enter the ID from its editor URL (`/forms/d/<ID>/edit`) in **ID editor Google Form** and keep the matching respondent URL in the form URL field. The service checks the match before changing Google.
-
-Enable the Google Forms API and supply `GOOGLE_FORMS_CLIENT_ID`, `GOOGLE_FORMS_CLIENT_SECRET`, and `GOOGLE_FORMS_REFRESH_TOKEN` as server secrets. The refresh token must have the `https://www.googleapis.com/auth/forms.body` scope and belong to an account that can edit the form. Use a test form and credentials in staging.
-
-Run Laravel's scheduler each minute using `php artisan schedule:run`. To verify or retry immediately, use **Sinkronkan Google Forms** in the admin panel or run `php artisan registration:sync-google --force --no-interaction`. The portal enforces its closing time immediately. The next successful scheduler run closes acceptance on the direct Google link. Check the sync status and close acceptance in Google manually if synchronization fails. Campaigns without an editor ID require manual opening and closing in Google.
-
-To replace a managed form, deactivate registration and stop accepting responses on the previous Google Form. Enter the replacement link and editor ID, then save. If the portal cannot check the previous form, verify closure directly in Google and use **Pulihkan konfigurasi Google**. The replacement is saved inactive and can be opened in a separate edit.
+Set the portal's opening and closing times in the admin panel. Manage when the direct respondent link accepts answers in Google Forms.
 
 Native submissions verify the form version and use a one-time token. For an unconfirmed submission, check the response sheet before advising the participant to submit again.
 
